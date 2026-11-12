@@ -7,6 +7,10 @@ import {
 } from '../lib/constants';
 import { isFeatureAvailable } from '../lib/preview';
 import { createDescription, distributionValues } from '../lib/help';
+// Gated groups are referenced only through this binding, and only from behind
+// `__BREVO_PREVIEW__`. That is what lets esbuild drop them — and every handler module
+// only they import — from a published build. See ./preview-definitions.ts.
+import { previewCommandGroups } from './preview-definitions';
 
 import { initCommand } from './init';
 import { loginCommand } from './login';
@@ -856,3 +860,12 @@ export const functionCommandGroup: SubcommandGroupDefinition = {
     },
   ],
 };
+
+// ELIMINATION SITE — the raw global rather than `isFeatureAvailable()` on purpose:
+// esbuild substitutes the global here, folds the ternary to `[]`, and can then drop
+// `previewCommandGroups` and the handler modules only it imports. Importing the constant
+// instead leaves a runtime ternary and ships the whole gated surface. See
+// src/globals.d.ts. `bin/index.ts` spreads this into the groups it registers.
+export const gatedCommandGroups: SubcommandGroupDefinition[] = __BREVO_PREVIEW__
+  ? previewCommandGroups
+  : [];

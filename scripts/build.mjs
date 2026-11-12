@@ -136,11 +136,15 @@ fs.chmodSync(outfile, builtMode | ((builtMode & 0o444) >> 2));
 // is caught by `orphanedPreviewMessageKeys` below, which works the opposite way round:
 // it asserts on names that must be ABSENT from a public build's surviving code.
 //
-// EMPTY BY DESIGN: nothing is gated today (every `FEATURE_STAGE` row is `'ga'`), so
-// there is no binding a public build must lack. The list is not vestigial — it is where
-// the next gated module's binding goes, and it is asserted in BOTH directions below, so
-// a name left here after its feature ships fails the build both ways.
-const LEAK_MARKERS = [];
+// `ingestion` is the one gated feature today. Between features this list is EMPTY BY
+// DESIGN — it is where the next gated module's binding goes, and it is asserted in BOTH
+// directions below, so a name left here after its feature ships fails the build both
+// ways: it must be ABSENT from a public bundle and PRESENT in a preview one. That second
+// half means a marker may only name a binding the preview bundle actually reaches.
+const LEAK_MARKERS = [
+  'ingestionCommandGroup', // commands/preview-definitions.ts — `brevo ingestion`, not GA
+  'createIngestionService', // services/ingestion.ts — reached only by `brevo ingestion` commands
+];
 
 // What a reader actually sees. LEAK_MARKERS names bindings, which is the right check for
 // "did a gated module survive" but says nothing about what `strings dist/bin/index.js`
@@ -155,8 +159,13 @@ const LEAK_MARKERS = [];
 // collide with GA copy: `brevo app status` must not match `brevo app start`, and a bare
 // path fragment like `/withdraw` would false-positive on unrelated text.
 //
-// EMPTY BY DESIGN — same reason as `LEAK_MARKERS`: nothing is gated today.
-const LEAK_STRINGS = [];
+// Empty between features, same as `LEAK_MARKERS`. Both strings arrive in the bundle as
+// properties of the gated `CLI` / `ENDPOINTS` spreads (`lib/preview-constants.ts`), which
+// is why they are present in a preview build without any command reading them yet.
+const LEAK_STRINGS = [
+  'brevo ingestion', // lib/preview-constants.ts — `CLI.INGESTION`
+  '/v3/ingestion', // lib/preview-constants.ts — the public ingestion API base path
+];
 
 // Every file the tarball carries, because that is the scope this particular check has
 // always claimed: not "what did the bundler emit" but "what can someone read in an

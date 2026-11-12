@@ -55,23 +55,27 @@ function withGatedFeature<T>(feature: PreviewFeature, run: () => T): T {
 
 describe('lib/preview', () => {
   describe('FEATURE_STAGE', () => {
-    // Guards the intent of the current release state: everything has shipped. UI apps
-    // (the create choice and install/uninstall) went GA at BEX-290; public distribution
-    // and its review lifecycle followed at BEX-405. When a feature is next held back,
-    // this is the assertion that fails and points at the GA checklist.
+    // Guards the intent of the current release state. UI apps (the create choice and
+    // install/uninstall) went GA at BEX-290; public distribution and its review lifecycle
+    // followed at BEX-405. `ingestion` is the one feature held back. When it ships this
+    // is the assertion that fails and points at the GA checklist.
     it('matches the released feature set', () => {
       expect(FEATURE_STAGE).toEqual({
         'account-install': 'ga',
         'review-lifecycle': 'ga',
         'ui-app-type': 'ga',
         'public-distribution': 'ga',
+        ingestion: 'preview',
       });
     });
 
-    // Stated separately from the table above so the reason a published build now carries
-    // the whole surface is written down, not inferred from four string literals.
-    it('gates nothing — every feature has shipped', () => {
-      expect(Object.values(FEATURE_STAGE).every((stage) => stage === 'ga')).toBe(true);
+    // Stated separately from the table above so the one gated feature is named on its
+    // own, not inferred from a diff of the table.
+    it('gates exactly one feature: ingestion', () => {
+      const gated = Object.entries(FEATURE_STAGE)
+        .filter(([, stage]) => stage !== 'ga')
+        .map(([feature]) => feature);
+      expect(gated).toEqual(['ingestion']);
     });
   });
 
@@ -85,9 +89,15 @@ describe('lib/preview', () => {
     });
 
     it('makes every shipped feature available', () => {
-      for (const feature of Object.keys(FEATURE_STAGE)) {
+      for (const [feature, stage] of Object.entries(FEATURE_STAGE)) {
+        if (stage !== 'ga') continue;
         expect(isFeatureAvailable(feature as PreviewFeature)).toBe(true);
       }
+    });
+
+    it('withholds ingestion, and refuses it with a typed CliError', () => {
+      expect(isFeatureAvailable('ingestion')).toBe(false);
+      expect(() => assertFeatureAvailable('ingestion')).toThrow(CliError);
     });
 
     it('refuses a gated feature with a typed CliError and exit code 1', () => {
@@ -170,6 +180,7 @@ describe('lib/preview', () => {
 
     it('does not refuse', () => {
       expect(() => assertFeatureAvailable('review-lifecycle')).not.toThrow();
+      expect(() => assertFeatureAvailable('ingestion')).not.toThrow();
     });
   });
 
