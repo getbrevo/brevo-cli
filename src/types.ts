@@ -693,3 +693,77 @@ export interface LinkFunctionToAppResponse {
   app_id: string;
   function_id: string;
 }
+
+// ── Data ingestion (public API under /v3/ingestion) ──
+// Shapes follow the admin API's OpenAPI contract, which the public gateway forwards
+// unchanged apart from the path (the organization segment is injected server-side).
+
+export interface IngestionConnector {
+  id: string;
+  app_id: number;
+  name: string;
+  docker_repository: string;
+  docker_image_tag: string;
+  documentation_url: string;
+}
+
+export interface IngestionConnectorListResponse {
+  connectors: IngestionConnector[];
+}
+
+/**
+ * A connector's configuration schema: JSON Schema (draft-07) carrying Airbyte extensions
+ * (`airbyte_secret`, `order`, `group`, `oneOf` + `const`, …). Deliberately loose here —
+ * interpreting it is the form engine's job, not the transport's.
+ */
+export type IngestionConnectorSpec = Record<string, unknown>;
+
+export interface IngestionConnectorSpecResponse {
+  specification: IngestionConnectorSpec;
+}
+
+/** A connector configuration as the user filled it in: keys are connector-defined. */
+export type IngestionConfiguration = Record<string, unknown>;
+
+export interface IngestionTestResult {
+  /** The OpenAPI contract says `succeeded` | `failed`. Kept a plain string so an unexpected value is surfaced, not coerced. */
+  status: string;
+  message?: string;
+  jobInfo?: {
+    id: string;
+    configType: string;
+    configId: string;
+    createdAt: number;
+    endedAt: number;
+    failureReason?: Record<string, unknown>;
+    logType: string;
+    logs: { events: unknown[]; logLines: unknown[] };
+    succeeded: boolean;
+  };
+}
+
+export interface IngestionIntegration {
+  id: string;
+  name: string;
+  workspace_id: string;
+  connector_id: string;
+  configuration: IngestionConfiguration;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface IngestionIntegrationListResponse {
+  integrations: IngestionIntegration[];
+  /** Empty or absent on the last page. */
+  next_page_token?: string;
+}
+
+export interface IngestionCreateIntegrationRequest {
+  connector_id: string;
+  name: string;
+  configuration: IngestionConfiguration;
+}
+
+export interface IngestionCreateIntegrationResponse {
+  integration_id: string;
+}
