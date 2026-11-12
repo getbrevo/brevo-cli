@@ -10,6 +10,20 @@ interface RequestOptions {
   headers?: Record<string, string>;
   skipAuth?: boolean;
   authHeader?: Record<string, string>;
+  sensitive?: boolean;
+}
+
+/**
+ * Per-call flags a caller can pass alongside a request.
+ *
+ * `sensitive` marks a call whose request or response body may carry credentials the
+ * debug log cannot recognise by key name — a connector configuration is the case, where
+ * the secret fields (`private_key`, `credentials_json`, …) are named by the connector,
+ * not by us. `BREVO_DEBUG` then logs the method, path and status but withholds both
+ * bodies, rather than relying on `logger.ts`'s fixed key list to catch them.
+ */
+export interface RequestFlags {
+  sensitive?: boolean;
 }
 
 type AuthFailureHandler = () => Promise<void>;
@@ -19,6 +33,9 @@ export interface ApiClientDeps {
   baseUrl: string;
   getAuthHeader: () => Record<string, string> | undefined;
 }
+
+// What the debug log prints in place of a `sensitive` call's body.
+const WITHHELD_BODY = '[body withheld: may carry credentials]';
 
 const MAX_RETRIES = 3;
 const DEFAULT_RETRY_AFTER_SECONDS = 5;
@@ -183,20 +200,20 @@ export class ApiClient {
     if (this.ensureFresh) await this.ensureFresh();
   }
 
-  get<T>(path: string): Promise<T> {
-    return this.request<T>({ method: 'GET', path });
+  get<T>(path: string, flags?: RequestFlags): Promise<T> {
+    return this.request<T>({ method: 'GET', path, sensitive: flags?.sensitive });
   }
 
-  post<T>(path: string, body?: unknown): Promise<T> {
-    return this.request<T>({ method: 'POST', path, body });
+  post<T>(path: string, body?: unknown, flags?: RequestFlags): Promise<T> {
+    return this.request<T>({ method: 'POST', path, body, sensitive: flags?.sensitive });
   }
 
   patch<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>({ method: 'PATCH', path, body });
   }
 
-  put<T>(path: string, body?: unknown): Promise<T> {
-    return this.request<T>({ method: 'PUT', path, body });
+  put<T>(path: string, body?: unknown, flags?: RequestFlags): Promise<T> {
+    return this.request<T>({ method: 'PUT', path, body, sensitive: flags?.sensitive });
   }
 
   // A body on DELETE is unusual but not disallowed, and the app-store installs
@@ -276,7 +293,7 @@ export class ApiClient {
     // request never comes back (timeout, network error). A bodyless method logs
     // nothing rather than a bare `undefined`.
     if (opts.body !== undefined) {
-      logDebug(`request ${opts.method} ${opts.path}`, opts.body);
+      logDebug(`request ${opts.method} ${opts.path}`, opts.sensitive ? WITHHELD_BODY : opts.body);
     }
     const response = await this.performFetch(url, opts, headers);
     logHttpResponse(response.status, opts.path);
@@ -307,7 +324,7 @@ export class ApiClient {
     const text = await response.text();
     const data = parseResponseData(text, response.status);
 
-    logDebug(`response ${opts.method} ${opts.path}`, data);
+    logDebug(`response ${opts.method} ${opts.path}`, opts.sensitive ? WITHHELD_BODY : data);
 
     if (!response.ok) {
       throwResponseError(data, response.status);

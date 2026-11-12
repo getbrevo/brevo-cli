@@ -785,6 +785,43 @@ describe('api client', () => {
       expect(response).toContain('"id":"app-1"');
     });
 
+    // A connector names its own secret fields (`private_key`, `credentials_json`, …), so
+    // the fixed key list in logger.ts cannot be trusted to catch them. A `sensitive` call
+    // withholds the bodies entirely instead.
+    it('withholds both bodies of a sensitive call, whatever the key names', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify({ configuration: { private_key: 'echoed-1' } })),
+      });
+
+      await client.post(
+        '/v3/example',
+        { private_key: 'typed-1', host: 'db.example.com' },
+        {
+          sensitive: true,
+        },
+      );
+
+      const lines = debugLines().filter((l) => l.includes('[debug]'));
+      expect(lines).toHaveLength(2);
+      expect(lines.join('\n')).toContain('POST /v3/example');
+      expect(lines.join('\n')).toContain('[body withheld');
+      expect(lines.join('\n')).not.toContain('typed-1');
+      expect(lines.join('\n')).not.toContain('echoed-1');
+      expect(lines.join('\n')).not.toContain('db.example.com');
+    });
+
+    it('still logs the bodies of a call that is not marked sensitive', async () => {
+      mockFetch.mockResolvedValue(okResponse);
+
+      await client.put('/v3/example', { host: 'db.example.com' });
+
+      const line = debugLines().find((l) => l.includes('[debug] request'));
+      expect(line).toContain('db.example.com');
+    });
+
     it('redacts sensitive keys in the response body', async () => {
       mockFetch.mockResolvedValue({
         ok: true,
