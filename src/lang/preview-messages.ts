@@ -178,6 +178,36 @@ export const previewMessages = {
   INGESTION_SYNC_TRACES_NOTE:
     'The trace log contains rows from your data, so the file is readable only by you.',
 
+  // --- brevo ingestion cel, and the fields / formulas input they share -------------------
+  INGESTION_CEL_STDIN_CONFLICT:
+    '--fields-stdin and --formulas-stdin cannot both read stdin.\n\n' +
+    '  Do this:   put one of them in a file, with --fields-file or --formulas-file.',
+  // The OpenAPI file documents a formula as `{ expression }`; the service decodes a string.
+  INGESTION_FORMULAS_NOT_STRINGS: (names: string[]): string =>
+    `Each formula must be a CEL expression written as a string (not an object): ${names.join(', ')}.\n\n` +
+    `  Do this:   use a map of field name to expression, for example {"full_name": "first_name + ' ' + last_name"}.`,
+  INGESTION_CEL_CONFIG_FETCHING: 'Loading the CEL editor configuration...',
+  INGESTION_CEL_CONFIG_HEADER: 'CEL editor configuration',
+  INGESTION_CEL_CONFIG_SECTION: (title: string, count: number): string => `${title} (${count})`,
+  INGESTION_CEL_VALIDATE_FETCHING: 'Validating the formulas...',
+  INGESTION_CEL_VALIDATE_HEADER: 'Formulas',
+  INGESTION_CEL_VALIDATE_EMPTY: 'The server returned no results for these formulas.',
+  INGESTION_CEL_VALIDATE_ALL_VALID: (count: number): string =>
+    count === 1 ? 'The formula is valid.' : `All ${count} formulas are valid.`,
+  INGESTION_CEL_VALIDATE_SOME_INVALID: (invalid: number, total: number): string =>
+    `${invalid} of ${total} formula${total === 1 ? ' is' : 's are'} not valid.`,
+  INGESTION_CEL_ERROR_AT: (line: number, column: number): string =>
+    `line ${line}, column ${column}`,
+  INGESTION_CEL_ERROR_CYCLE: (fields: string): string =>
+    `The formulas depend on each other in a loop: ${fields}`,
+  INGESTION_CEL_ERROR_UNSUPPORTED_TYPE:
+    'The formula produces a type that cannot be used as a field.',
+  INGESTION_CEL_ERROR_UNKNOWN: (type: string): string => `Problem of type ${type}.`,
+  INGESTION_ASSIGNABLE_FETCHING: 'Finding assignable attributes...',
+  INGESTION_ASSIGNABLE_HEADER: 'Assignable attributes',
+  INGESTION_ASSIGNABLE_EMPTY: 'No fields were given.',
+  INGESTION_ASSIGNABLE_NONE: 'no attribute fits this type',
+
   // --- Collecting a connector configuration without prompts ---------------------------
   // None of these ever contains a value the user supplied: only field names, env var names
   // and file paths. A secret that reaches an error message has reached a log.
