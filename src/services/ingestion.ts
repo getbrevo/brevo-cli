@@ -148,6 +148,42 @@ export function createIngestionService(client: ApiClient) {
       );
     },
 
+    /**
+     * Check a configuration meant to replace an existing integration's, before saving it. The
+     * server compares it with what is stored, so a secret sent as the mask it returned is the
+     * stored one. As with the connector check, a failed test is a normal result
+     * (`status: 'failed'`), not an exception. The configuration may hold secrets, so the call
+     * is `sensitive`.
+     */
+    testIntegrationUpdate(
+      integrationId: string,
+      name: string,
+      configuration: IngestionConfiguration,
+    ): Promise<IngestionTestResult> {
+      return client.post<IngestionTestResult>(
+        ENDPOINTS.INGESTION_INTEGRATION_TEST(integrationId),
+        { name, configuration },
+        SENSITIVE,
+      );
+    },
+
+    /**
+     * Replace an integration's name and configuration. The whole configuration is sent, not a
+     * patch; a secret left as the mask the server returned keeps its stored value. The API
+     * answers nothing on success.
+     */
+    async updateIntegration(
+      integrationId: string,
+      name: string,
+      configuration: IngestionConfiguration,
+    ): Promise<void> {
+      await client.put(
+        ENDPOINTS.INGESTION_INTEGRATION(integrationId),
+        { name, configuration },
+        SENSITIVE,
+      );
+    },
+
     /** Delete an integration and every source under it. The API answers nothing on success. */
     async deleteIntegration(integrationId: string): Promise<void> {
       await client.delete(ENDPOINTS.INGESTION_INTEGRATION(integrationId));

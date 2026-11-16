@@ -211,6 +211,45 @@ describe('services/ingestion', () => {
   });
 
   // No public route exists for these, and the CLI must not grow one by accident.
+  describe('changing an integration', () => {
+    const CONFIG = { host: 'db.example.com', password: '**********' };
+
+    it('tests a proposed configuration against the integration, marked sensitive', async () => {
+      (client.post as jest.Mock).mockResolvedValue({ status: 'succeeded' });
+
+      await expect(service.testIntegrationUpdate('int/1', 'Orders DB', CONFIG)).resolves.toEqual({
+        status: 'succeeded',
+      });
+      expect(client.post).toHaveBeenCalledWith(
+        '/v3/ingestion/integrations/int%2F1/test-configuration',
+        { name: 'Orders DB', configuration: CONFIG },
+        { sensitive: true },
+      );
+    });
+
+    it('returns a failed check instead of throwing', async () => {
+      (client.post as jest.Mock).mockResolvedValue({ status: 'failed', message: 'bad host' });
+
+      await expect(service.testIntegrationUpdate('int-1', 'x', CONFIG)).resolves.toEqual({
+        status: 'failed',
+        message: 'bad host',
+      });
+    });
+
+    it('replaces the name and the whole configuration, marked sensitive, and returns nothing', async () => {
+      (client.put as jest.Mock).mockResolvedValue({});
+
+      await expect(
+        service.updateIntegration('int-1', 'Orders DB', CONFIG),
+      ).resolves.toBeUndefined();
+      expect(client.put).toHaveBeenCalledWith(
+        '/v3/ingestion/integrations/int-1',
+        { name: 'Orders DB', configuration: CONFIG },
+        { sensitive: true },
+      );
+    });
+  });
+
   describe('deleteIntegration', () => {
     it('deletes by id, encoded, and returns nothing', async () => {
       (client.delete as jest.Mock).mockResolvedValue({});

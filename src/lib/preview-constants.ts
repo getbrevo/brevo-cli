@@ -38,6 +38,8 @@ export const previewEndpoints = {
   INGESTION_INTEGRATIONS: `${INGESTION_BASE}/integrations`,
   INGESTION_INTEGRATION: (integrationId: string): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}`,
+  INGESTION_INTEGRATION_TEST: (integrationId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/test-configuration`,
   INGESTION_INTEGRATION_STREAMS: (integrationId: string): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/streams`,
   INGESTION_SOURCES: (integrationId: string): string =>
