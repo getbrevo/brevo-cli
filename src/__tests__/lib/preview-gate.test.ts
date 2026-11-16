@@ -182,7 +182,7 @@ describe('the pre-GA gate, end to end', () => {
       expect(names(ingestion)).not.toContain('list');
       expect(names(ingestion)).not.toContain('get');
       const integrations = ingestion?.commands.find((c) => c.name() === 'integrations');
-      expect(names(integrations)).toEqual(['list', 'get', 'delete']);
+      expect(names(integrations)).toEqual(['list', 'get', 'test', 'update', 'delete']);
     });
 
     // The whole surface, as the leaf commands a person can run. A command added or dropped
@@ -206,6 +206,8 @@ describe('the pre-GA gate, end to end', () => {
           'integrations delete',
           'integrations get',
           'integrations list',
+          'integrations test',
+          'integrations update',
           'sources cancel',
           'sources create',
           'sources delete',

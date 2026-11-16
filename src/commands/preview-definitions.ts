@@ -19,6 +19,7 @@ import type { SubcommandGroupDefinition } from '../lib/command-registry';
 import { connectCommand } from './ingestion/connect';
 import { listConnectorsCommand } from './ingestion/connectors';
 import { assignableAttributesCommand, celConfigCommand, celValidateCommand } from './ingestion/cel';
+import { testIntegrationCommand, updateIntegrationCommand } from './ingestion/integration-update';
 import {
   deleteIntegrationCommand,
   getIntegrationCommand,
@@ -62,6 +63,37 @@ const SPEC_STDIN_OPTION = {
   flags: '--spec-stdin',
   description: 'Read the specification JSON from stdin',
 };
+const CHANGE_OPTIONS = [
+  { flags: '--id <id>', description: 'Integration ID' },
+  { flags: '--name <name>', description: 'A new name for the integration' },
+  {
+    flags: '--field <key=value>',
+    description: 'Change a non-secret field; repeat for more (secrets never go here)',
+    parser: (value: string, previous: string[] = []) => [...previous, value],
+  },
+  { flags: '--config-file <path>', description: 'Read the fields to change from a JSON file' },
+  {
+    flags: '--allow-secrets-in-file',
+    description: 'Permit secrets in --config-file (the file must be private)',
+  },
+  {
+    flags: '--secrets-stdin',
+    description: 'Read the fields to change as a JSON object from stdin (use for secrets)',
+  },
+  JSON_OPTION,
+];
+
+/** The inputs `integrations test` and `integrations update` share, as their handlers take them. */
+const changeInputs = (opts: Record<string, unknown>) => ({
+  id: str(opts.id),
+  name: str(opts.name),
+  field: opts.field as string[] | undefined,
+  configFile: str(opts.configFile),
+  allowSecretsInFile: Boolean(opts.allowSecretsInFile),
+  secretsStdin: Boolean(opts.secretsStdin),
+  json: Boolean(opts.json),
+});
+
 const FIELDS_FILE_OPTION = {
   flags: '--fields-file <path>',
   description:
@@ -187,6 +219,29 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           ],
           handler: (opts) =>
             getIntegrationCommand({ id: opts.id as string | undefined, json: Boolean(opts.json) }),
+        },
+        {
+          name: 'test',
+          description:
+            "Test an integration's connection, as stored or with a change applied (saves nothing)",
+          examples: [
+            'brevo ingestion integrations test --id <integration-id>',
+            'brevo ingestion integrations test --id <integration-id> --field host=db.example.com',
+          ],
+          options: CHANGE_OPTIONS,
+          handler: (opts) => testIntegrationCommand(changeInputs(opts)),
+        },
+        {
+          name: 'update',
+          description:
+            'Change an integration: its name and the configuration fields you give (tested first)',
+          examples: [
+            'brevo ingestion integrations update --id <integration-id> --name "Orders DB (prod)"',
+            'brevo ingestion integrations update --id <integration-id> --field host=db.example.com',
+            'printf \'%s\' "$SECRETS_JSON" | brevo ingestion integrations update --id <integration-id> --secrets-stdin --json',
+          ],
+          options: CHANGE_OPTIONS,
+          handler: (opts) => updateIntegrationCommand(changeInputs(opts)),
         },
         {
           name: 'delete',
