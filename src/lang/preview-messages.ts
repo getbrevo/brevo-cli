@@ -260,6 +260,34 @@ export const previewMessages = {
   INGESTION_ATTRIBUTE_CREATED_NEXT:
     'Map a source field to it with this key as the attribute_id of a mapping entry.',
 
+  // --- brevo ingestion integrations update / test -------------------------------------
+  INGESTION_INTEGRATION_ID_REQUIRED:
+    '--id is required.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
+  INGESTION_UPDATE_NOTHING:
+    'There is nothing to change.\n\n' +
+    '  Do this:   give a new --name, or the fields to change with --field, --config-file or --secrets-stdin.',
+  INGESTION_UPDATE_INVALID: (lines: string[]): string =>
+    `The change is not valid:\n${lines.map((line) => `  - ${line}`).join('\n')}`,
+  INGESTION_UPDATE_FETCHING: 'Fetching the integration...',
+  INGESTION_UPDATE_SPEC: 'Loading the connector configuration...',
+  INGESTION_UPDATE_TESTING: 'Testing the new configuration...',
+  INGESTION_UPDATE_TEST_FAILED: (message: string): string =>
+    `The new configuration did not connect, so nothing was changed.${message ? `\n\n  The connector said: ${message}` : ''}`,
+  INGESTION_UPDATING: 'Updating the integration...',
+  INGESTION_UPDATED: (name: string, id: string): string => `Updated "${name}" (integration ${id}).`,
+  INGESTION_UPDATED_CHANGED: (paths: string[]): string =>
+    `Changed: ${paths.join(', ')}. Secret values are never shown.`,
+  INGESTION_UPDATE_BUSY:
+    'Another change to this integration is still in progress.\n\n' +
+    '  Do this:   wait for it to finish, then run this again.',
+  INGESTION_TEST_TESTING: 'Testing the connection...',
+  INGESTION_TEST_OK_CURRENT: (name: string): string => `The connection to "${name}" works.`,
+  INGESTION_TEST_OK_PROPOSED: (name: string): string =>
+    `The new configuration for "${name}" connects. Nothing was saved.`,
+  INGESTION_TEST_FAILED: (message: string): string =>
+    `The connection test failed.${message ? `\n\n  The connector said: ${message}` : ''}`,
+
   // --- Collecting a connector configuration without prompts ---------------------------
   // None of these ever contains a value the user supplied: only field names, env var names
   // and file paths. A secret that reaches an error message has reached a log.
