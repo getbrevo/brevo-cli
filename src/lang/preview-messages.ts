@@ -101,10 +101,28 @@ export const previewMessages = {
     '--secrets-stdin reads JSON from a pipe, but stdin is a terminal.\n\n' +
     '  Do this:   pipe the secrets in, for example  printf \'%s\' "$SECRETS_JSON" | brevo ingestion connect --secrets-stdin ...',
 
-  INGESTION_STDIN_TOO_LARGE: (maxBytes: number): string =>
-    `--secrets-stdin received more than ${maxBytes} bytes; a connector configuration is far smaller than that.`,
+  INGESTION_STDIN_TOO_LARGE: (maxBytes: number, source = '--secrets-stdin'): string =>
+    `${source} received more than ${maxBytes} bytes; the input is far smaller than that.`,
 
   INGESTION_FILE_UNREADABLE: (path: string): string => `Cannot read ${path}.`,
+
+  // --- structured input: one JSON object, from a file or from stdin ---------------------
+  // Unlike the connector configuration above, these payloads (a source specification, a
+  // formula set) carry no secrets, so the parser's own message is shown: it says where.
+  INGESTION_PAYLOAD_REQUIRED: (file: string, stdin: string): string =>
+    `A JSON input is required.\n\n  Do this:   pass it with ${file} <path>, or pipe it in with ${stdin}.`,
+
+  INGESTION_PAYLOAD_CONFLICT: (file: string, stdin: string): string =>
+    `${file} and ${stdin} cannot be used together.\n\n  Do this:   pass only one of them.`,
+
+  INGESTION_PAYLOAD_NOT_JSON: (source: string, detail: string): string =>
+    `${source} is not valid JSON: ${detail}`,
+
+  INGESTION_PAYLOAD_NOT_OBJECT: (source: string): string => `${source} must be a JSON object.`,
+
+  INGESTION_PAYLOAD_STDIN_IS_TTY: (flag: string): string =>
+    `${flag} reads JSON from a pipe, but stdin is a terminal.\n\n` +
+    `  Do this:   pipe the JSON in, for example  cat input.json | brevo ingestion ... ${flag}`,
 
   INGESTION_FILE_HAS_SECRETS: (fields: string[]): string =>
     `--config-file holds secret fields (${fields.join(', ')}), and a file of secrets is easy to leave behind.\n\n` +

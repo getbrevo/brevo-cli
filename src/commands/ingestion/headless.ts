@@ -349,13 +349,14 @@ export function formatFieldErrors(model: FormModel, errors: FieldError[]): strin
 export async function readStreamText(
   stream: AsyncIterable<Buffer | string>,
   maxBytes: number = MAX_STDIN_BYTES,
+  source = '--secrets-stdin',
 ): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of stream) {
     const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
     size += buffer.length;
-    if (size > maxBytes) throw new CliError(messages.INGESTION_STDIN_TOO_LARGE(maxBytes));
+    if (size > maxBytes) throw new CliError(messages.INGESTION_STDIN_TOO_LARGE(maxBytes, source));
     chunks.push(buffer);
   }
   return Buffer.concat(chunks).toString('utf8');
