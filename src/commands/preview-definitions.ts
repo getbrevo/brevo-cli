@@ -18,6 +18,7 @@
 import type { SubcommandGroupDefinition } from '../lib/command-registry';
 import { connectCommand } from './ingestion/connect';
 import { listConnectorsCommand } from './ingestion/connectors';
+import { assignableAttributesCommand, celConfigCommand, celValidateCommand } from './ingestion/cel';
 import {
   deleteIntegrationCommand,
   getIntegrationCommand,
@@ -46,6 +47,23 @@ const TARGET_OPTION = {
   description: 'Target object ID, for example contacts.contact',
 };
 const FORCE_OPTION = { flags: '--force', description: 'Skip confirmation (for CI)' };
+const FIELDS_FILE_OPTION = {
+  flags: '--fields-file <path>',
+  description:
+    'JSON file mapping each field name to its type, for example {"email": {"type": "string"}}',
+};
+const FIELDS_STDIN_OPTION = {
+  flags: '--fields-stdin',
+  description: 'Read the fields JSON from stdin',
+};
+const FORMULAS_FILE_OPTION = {
+  flags: '--formulas-file <path>',
+  description: 'JSON file mapping each field name to its CEL expression, written as a string',
+};
+const FORMULAS_STDIN_OPTION = {
+  flags: '--formulas-stdin',
+  description: 'Read the formulas JSON from stdin (the fields must then come from a file)',
+};
 
 /** The string a flag carried, or undefined when it was not given. */
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
@@ -201,6 +219,31 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
               handler: (opts) =>
                 listTargetAttributesCommand({ target: str(opts.target), json: Boolean(opts.json) }),
             },
+            {
+              name: 'assignable',
+              description: 'Show which attributes each field, and each valid formula, can fill',
+              examples: [
+                'brevo ingestion targets attributes assignable --target contacts.contact --fields-file fields.json',
+                'brevo ingestion targets attributes assignable --target contacts.contact --fields-file fields.json --formulas-file formulas.json --json',
+              ],
+              options: [
+                TARGET_OPTION,
+                FIELDS_FILE_OPTION,
+                FIELDS_STDIN_OPTION,
+                FORMULAS_FILE_OPTION,
+                FORMULAS_STDIN_OPTION,
+                JSON_OPTION,
+              ],
+              handler: (opts) =>
+                assignableAttributesCommand({
+                  target: str(opts.target),
+                  fieldsFile: str(opts.fieldsFile),
+                  fieldsStdin: Boolean(opts.fieldsStdin),
+                  formulasFile: str(opts.formulasFile),
+                  formulasStdin: Boolean(opts.formulasStdin),
+                  json: Boolean(opts.json),
+                }),
+            },
           ],
         },
         {
@@ -219,6 +262,50 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
                 }),
             },
           ],
+        },
+      ],
+    },
+    {
+      name: 'cel',
+      description: 'Write and check the CEL formulas that compute fields',
+      commands: [
+        {
+          name: 'config',
+          description: 'List the CEL variables, functions and operators available for some fields',
+          examples: [
+            'brevo ingestion cel config --fields-file fields.json',
+            'cat fields.json | brevo ingestion cel config --fields-stdin --json',
+          ],
+          options: [FIELDS_FILE_OPTION, FIELDS_STDIN_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            celConfigCommand({
+              fieldsFile: str(opts.fieldsFile),
+              fieldsStdin: Boolean(opts.fieldsStdin),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'validate',
+          description: 'Check formulas against field types, all at once (invalid ones exit 0)',
+          examples: [
+            'brevo ingestion cel validate --fields-file fields.json --formulas-file formulas.json',
+            'cat formulas.json | brevo ingestion cel validate --fields-file fields.json --formulas-stdin --json',
+          ],
+          options: [
+            FIELDS_FILE_OPTION,
+            FIELDS_STDIN_OPTION,
+            FORMULAS_FILE_OPTION,
+            FORMULAS_STDIN_OPTION,
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            celValidateCommand({
+              fieldsFile: str(opts.fieldsFile),
+              fieldsStdin: Boolean(opts.fieldsStdin),
+              formulasFile: str(opts.formulasFile),
+              formulasStdin: Boolean(opts.formulasStdin),
+              json: Boolean(opts.json),
+            }),
         },
       ],
     },

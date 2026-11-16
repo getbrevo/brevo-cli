@@ -199,6 +199,8 @@ describe('the pre-GA gate, end to end', () => {
 
       expect(leaves(ingestion as Node).sort()).toEqual(
         [
+          'cel config',
+          'cel validate',
           'connect',
           'connectors',
           'integrations delete',
@@ -213,6 +215,7 @@ describe('the pre-GA gate, end to end', () => {
           'syncs list',
           'syncs traces',
           'targets associations list',
+          'targets attributes assignable',
           'targets attributes list',
           'targets list',
         ].sort(),

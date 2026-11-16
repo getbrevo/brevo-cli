@@ -145,6 +145,7 @@ const LEAK_MARKERS = [
   'ingestionCommandGroup', // commands/preview-definitions.ts — `brevo ingestion`, not GA
   'createIngestionService', // services/ingestion.ts — reached only by `brevo ingestion` commands
   'listSyncsCommand', // commands/ingestion/syncs.ts — reached only through the gated definitions
+  'celValidateCommand', // commands/ingestion/cel.ts — reached only through the gated definitions
 ];
 
 // What a reader actually sees. LEAK_MARKERS names bindings, which is the right check for
