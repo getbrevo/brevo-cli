@@ -5,6 +5,7 @@ import { createIngestionService } from '../../services/ingestion';
 function createMockClient() {
   return {
     get: jest.fn(),
+    getText: jest.fn(),
     post: jest.fn(),
     put: jest.fn(),
     delete: jest.fn(),
@@ -12,6 +13,8 @@ function createMockClient() {
 }
 
 const CONNECTOR_ID = '2e4f7a9b-1c3d-5e6f-8a9b-0c1d2e3f4a5b';
+const INTEGRATION_ID = '4f1b8b9c-fa2c-4fc2-b041-e3bde27a0cb1';
+const SOURCE_ID = '7a3c9e1f-8b2d-4a5c-9f1e-3d4b7c8a9e0f';
 
 describe('services/ingestion', () => {
   let client: ApiClient;
@@ -208,6 +211,234 @@ describe('services/ingestion', () => {
   });
 
   // No public route exists for these, and the CLI must not grow one by accident.
+  describe('deleteIntegration', () => {
+    it('deletes by id, encoded, and returns nothing', async () => {
+      (client.delete as jest.Mock).mockResolvedValue({});
+
+      await expect(service.deleteIntegration('a/b')).resolves.toBeUndefined();
+      expect(client.delete).toHaveBeenCalledWith('/v3/ingestion/integrations/a%2Fb');
+    });
+  });
+
+  describe('listStreams', () => {
+    it('returns the response as served, fields included', async () => {
+      const served = { succeeded: true, streams: [{ name: 'customers', fields: { id: {} } }] };
+      (client.get as jest.Mock).mockResolvedValue(served);
+
+      await expect(service.listStreams(INTEGRATION_ID)).resolves.toBe(served);
+      expect(client.get).toHaveBeenCalledWith(
+        `/v3/ingestion/integrations/${INTEGRATION_ID}/streams`,
+      );
+    });
+
+    it('asks the server to bypass its cache on refresh', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ succeeded: true });
+
+      await service.listStreams(INTEGRATION_ID, { refresh: true });
+
+      expect(client.get).toHaveBeenCalledWith(
+        `/v3/ingestion/integrations/${INTEGRATION_ID}/streams?forceRefresh=true`,
+      );
+    });
+
+    // An unreachable data source is an answer, not an exception.
+    it('returns an unsuccessful answer instead of throwing', async () => {
+      (client.get as jest.Mock).mockResolvedValue({
+        succeeded: false,
+        error: 'connection refused',
+      });
+
+      await expect(service.listStreams(INTEGRATION_ID)).resolves.toEqual({
+        succeeded: false,
+        error: 'connection refused',
+      });
+    });
+  });
+
+  describe('target objects', () => {
+    it('lists the target objects', async () => {
+      (client.get as jest.Mock).mockResolvedValue({
+        target_object_definitions: [{ id: 'contacts.contact' }],
+      });
+
+      await expect(service.listTargetObjects()).resolves.toEqual([{ id: 'contacts.contact' }]);
+      expect(client.get).toHaveBeenCalledWith('/v3/ingestion/target-object-definitions');
+    });
+
+    it('unwraps the attributes and their required groups', async () => {
+      const attributes = {
+        attribute_definitions: [{ key: 'email' }],
+        required_attribute_definition_id_groups: [{ attribute_definition_ids: ['email'] }],
+      };
+      (client.get as jest.Mock).mockResolvedValue({
+        target_object_attribute_definitions: attributes,
+      });
+
+      await expect(service.listTargetAttributes('contacts.contact')).resolves.toBe(attributes);
+      expect(client.get).toHaveBeenCalledWith(
+        '/v3/ingestion/target-object-definitions/contacts.contact/attributes',
+      );
+    });
+
+    it('treats an answer with no attributes as empty', async () => {
+      (client.get as jest.Mock).mockResolvedValue({});
+
+      await expect(service.listTargetAttributes('contacts.contact')).resolves.toEqual({
+        attribute_definitions: [],
+        required_attribute_definition_id_groups: [],
+      });
+    });
+
+    it('lists the associations of a target object', async () => {
+      (client.get as jest.Mock).mockResolvedValue({
+        association_definitions: [{ cardinality: 'n-1' }],
+      });
+
+      await expect(service.listTargetAssociations('contacts.contact')).resolves.toEqual([
+        { cardinality: 'n-1' },
+      ]);
+      expect(client.get).toHaveBeenCalledWith(
+        '/v3/ingestion/target-object-definitions/contacts.contact/associations',
+      );
+    });
+  });
+
+  describe('sources', () => {
+    it('lists the sources of an integration', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ sources: [{ id: SOURCE_ID }] });
+
+      await expect(service.listSources(INTEGRATION_ID)).resolves.toEqual([{ id: SOURCE_ID }]);
+      expect(client.get).toHaveBeenCalledWith(
+        `/v3/ingestion/integrations/${INTEGRATION_ID}/sources`,
+      );
+    });
+
+    it('asks for failure details only when told to', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ sources: [] });
+
+      await service.listSources(INTEGRATION_ID, { withFailureDetails: true });
+
+      expect(client.get).toHaveBeenCalledWith(
+        `/v3/ingestion/integrations/${INTEGRATION_ID}/sources?with_failure_details=true`,
+      );
+    });
+
+    it('fetches and deletes one source by its path', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ id: SOURCE_ID });
+      (client.delete as jest.Mock).mockResolvedValue({});
+      const path = `/v3/ingestion/integrations/${INTEGRATION_ID}/sources/${SOURCE_ID}`;
+
+      await expect(service.getSource(INTEGRATION_ID, SOURCE_ID)).resolves.toEqual({
+        id: SOURCE_ID,
+      });
+      await expect(service.deleteSource(INTEGRATION_ID, SOURCE_ID)).resolves.toBeUndefined();
+
+      expect(client.get).toHaveBeenCalledWith(path);
+      expect(client.delete).toHaveBeenCalledWith(path);
+    });
+  });
+
+  describe('syncs', () => {
+    const SYNCS_PATH = `/v3/ingestion/integrations/${INTEGRATION_ID}/sources/${SOURCE_ID}/syncs`;
+    const sync = (job_id: number) => ({ job_id });
+
+    it('returns the first page and says older syncs exist', async () => {
+      (client.get as jest.Mock).mockResolvedValue({
+        syncs: [sync(3), sync(2)],
+        next_page_token: 'MTAw',
+      });
+
+      await expect(service.listSyncs(INTEGRATION_ID, SOURCE_ID, 2)).resolves.toEqual({
+        syncs: [sync(3), sync(2)],
+        hasMore: true,
+      });
+      expect(client.get).toHaveBeenCalledTimes(1);
+      expect(client.get).toHaveBeenCalledWith(`${SYNCS_PATH}?pageSize=2`);
+    });
+
+    it('follows next_page_token until the limit is met', async () => {
+      (client.get as jest.Mock)
+        .mockResolvedValueOnce({ syncs: [sync(4), sync(3)], next_page_token: 'p2' })
+        .mockResolvedValueOnce({ syncs: [sync(2)], next_page_token: 'p3' });
+
+      const result = await service.listSyncs(INTEGRATION_ID, SOURCE_ID, 3);
+
+      expect(result.syncs.map((s) => s.job_id)).toEqual([4, 3, 2]);
+      expect(result.hasMore).toBe(true);
+      expect(client.get).toHaveBeenNthCalledWith(2, `${SYNCS_PATH}?pageSize=1&pageToken=p2`);
+    });
+
+    it('stops at the end of the history and says nothing more exists', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ syncs: [sync(1)] });
+
+      await expect(service.listSyncs(INTEGRATION_ID, SOURCE_ID, 20)).resolves.toEqual({
+        syncs: [sync(1)],
+        hasMore: false,
+      });
+    });
+
+    it('never asks for more than the API allows in one page', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ syncs: [] });
+
+      await service.listSyncs(INTEGRATION_ID, SOURCE_ID, 500);
+
+      expect(client.get).toHaveBeenCalledWith(`${SYNCS_PATH}?pageSize=100`);
+    });
+
+    it('trims a page that overshoots the limit', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ syncs: [sync(3), sync(2), sync(1)] });
+
+      await expect(service.listSyncs(INTEGRATION_ID, SOURCE_ID, 2)).resolves.toEqual({
+        syncs: [sync(3), sync(2)],
+        hasMore: true,
+      });
+    });
+
+    it('stops when the server keeps returning the same token', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ syncs: [sync(1)], next_page_token: 'same' });
+
+      const result = await service.listSyncs(INTEGRATION_ID, SOURCE_ID, 50);
+
+      // Asked twice: the first token is new, the second is the same one again.
+      expect(client.get).toHaveBeenCalledTimes(2);
+      expect(result.syncs).toHaveLength(2);
+      expect(result.hasMore).toBe(false);
+    });
+
+    it('fetches one sync by its numeric job id', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ job_id: 12345 });
+
+      await expect(service.getSync(INTEGRATION_ID, SOURCE_ID, 12345)).resolves.toEqual({
+        job_id: 12345,
+      });
+      expect(client.get).toHaveBeenCalledWith(`${SYNCS_PATH}/12345`);
+    });
+
+    // Failing records carry the customer's own rows.
+    it('marks the error samples and the traces sensitive', async () => {
+      (client.get as jest.Mock).mockResolvedValue({ items: [{ error_type: 'no_identifier' }] });
+      (client.getText as jest.Mock).mockResolvedValue('a,b\n');
+
+      await expect(service.getSyncErrorSamples(INTEGRATION_ID, SOURCE_ID, 7)).resolves.toEqual([
+        { error_type: 'no_identifier' },
+      ]);
+      await expect(service.getSyncTraces(INTEGRATION_ID, SOURCE_ID, 7)).resolves.toBe('a,b\n');
+
+      expect(client.get).toHaveBeenCalledWith(`${SYNCS_PATH}/7/error-samples`, {
+        sensitive: true,
+      });
+      expect(client.getText).toHaveBeenCalledWith(`${SYNCS_PATH}/7/detailed-traces`, {
+        sensitive: true,
+      });
+    });
+
+    it('treats an answer with no items as no samples', async () => {
+      (client.get as jest.Mock).mockResolvedValue({});
+
+      await expect(service.getSyncErrorSamples(INTEGRATION_ID, SOURCE_ID, 7)).resolves.toEqual([]);
+    });
+  });
+
   it('exposes no connector enable/disable operation', () => {
     expect(Object.keys(service).some((k) => /enable(?!d)|disable/i.test(k))).toBe(false);
   });

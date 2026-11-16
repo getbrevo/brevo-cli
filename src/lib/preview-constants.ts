@@ -38,4 +38,27 @@ export const previewEndpoints = {
   INGESTION_INTEGRATIONS: `${INGESTION_BASE}/integrations`,
   INGESTION_INTEGRATION: (integrationId: string): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}`,
+  INGESTION_INTEGRATION_STREAMS: (integrationId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/streams`,
+  INGESTION_SOURCES: (integrationId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources`,
+  INGESTION_SOURCE: (integrationId: string, sourceId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}`,
+  INGESTION_SYNCS: (integrationId: string, sourceId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs`,
+  INGESTION_SYNC: (integrationId: string, sourceId: string, syncJobId: number): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs/${syncJobId}`,
+  INGESTION_SYNC_ERROR_SAMPLES: (
+    integrationId: string,
+    sourceId: string,
+    syncJobId: number,
+  ): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs/${syncJobId}/error-samples`,
+  INGESTION_SYNC_TRACES: (integrationId: string, sourceId: string, syncJobId: number): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs/${syncJobId}/detailed-traces`,
+  INGESTION_TARGETS: `${INGESTION_BASE}/target-object-definitions`,
+  INGESTION_TARGET_ATTRIBUTES: (targetId: string): string =>
+    `${INGESTION_BASE}/target-object-definitions/${encodeURIComponent(targetId)}/attributes`,
+  INGESTION_TARGET_ASSOCIATIONS: (targetId: string): string =>
+    `${INGESTION_BASE}/target-object-definitions/${encodeURIComponent(targetId)}/associations`,
 } as const;

@@ -11,7 +11,21 @@ import {
   IngestionCreateIntegrationRequest,
   IngestionCreateIntegrationResponse,
   IngestionIntegration,
+  IngestionErrorSampleItem,
+  IngestionErrorSamplesResponse,
   IngestionIntegrationListResponse,
+  IngestionSource,
+  IngestionSourceListItem,
+  IngestionSourceListResponse,
+  IngestionStreamsResponse,
+  IngestionSync,
+  IngestionSyncListResponse,
+  IngestionTargetAssociation,
+  IngestionTargetAssociationListResponse,
+  IngestionTargetAttributes,
+  IngestionTargetAttributesResponse,
+  IngestionTargetObject,
+  IngestionTargetObjectListResponse,
   IngestionTestResult,
 } from '../types';
 
@@ -118,6 +132,139 @@ export function createIngestionService(client: ApiClient) {
     getIntegration(integrationId: string): Promise<IngestionIntegration> {
       return client.get<IngestionIntegration>(
         ENDPOINTS.INGESTION_INTEGRATION(integrationId),
+        SENSITIVE,
+      );
+    },
+
+    /** Delete an integration and every source under it. The API answers nothing on success. */
+    async deleteIntegration(integrationId: string): Promise<void> {
+      await client.delete(ENDPOINTS.INGESTION_INTEGRATION(integrationId));
+    },
+
+    /**
+     * The integration's streams, exactly as served. A data source that cannot be reached is
+     * `succeeded: false` with an `error`, not an exception: the caller decides what to say.
+     * `refresh` bypasses the server's cache.
+     */
+    listStreams(
+      integrationId: string,
+      options: { refresh?: boolean } = {},
+    ): Promise<IngestionStreamsResponse> {
+      const query = options.refresh ? '?forceRefresh=true' : '';
+      return client.get<IngestionStreamsResponse>(
+        `${ENDPOINTS.INGESTION_INTEGRATION_STREAMS(integrationId)}${query}`,
+      );
+    },
+
+    async listTargetObjects(): Promise<IngestionTargetObject[]> {
+      const res = await client.get<IngestionTargetObjectListResponse>(ENDPOINTS.INGESTION_TARGETS);
+      return res.target_object_definitions ?? [];
+    },
+
+    async listTargetAttributes(targetId: string): Promise<IngestionTargetAttributes> {
+      const res = await client.get<IngestionTargetAttributesResponse>(
+        ENDPOINTS.INGESTION_TARGET_ATTRIBUTES(targetId),
+      );
+      return (
+        res.target_object_attribute_definitions ?? {
+          attribute_definitions: [],
+          required_attribute_definition_id_groups: [],
+        }
+      );
+    },
+
+    async listTargetAssociations(targetId: string): Promise<IngestionTargetAssociation[]> {
+      const res = await client.get<IngestionTargetAssociationListResponse>(
+        ENDPOINTS.INGESTION_TARGET_ASSOCIATIONS(targetId),
+      );
+      return res.association_definitions ?? [];
+    },
+
+    /** `withFailureDetails` asks the server to explain a failed latest sync; it is slower. */
+    async listSources(
+      integrationId: string,
+      options: { withFailureDetails?: boolean } = {},
+    ): Promise<IngestionSourceListItem[]> {
+      const query = options.withFailureDetails ? '?with_failure_details=true' : '';
+      const res = await client.get<IngestionSourceListResponse>(
+        `${ENDPOINTS.INGESTION_SOURCES(integrationId)}${query}`,
+      );
+      return res.sources ?? [];
+    },
+
+    getSource(integrationId: string, sourceId: string): Promise<IngestionSource> {
+      return client.get<IngestionSource>(ENDPOINTS.INGESTION_SOURCE(integrationId, sourceId));
+    },
+
+    /** Delete a source and stop any sync running on it. The API answers nothing on success. */
+    async deleteSource(integrationId: string, sourceId: string): Promise<void> {
+      await client.delete(ENDPOINTS.INGESTION_SOURCE(integrationId, sourceId));
+    },
+
+    /**
+     * The most recent syncs of a source, up to `limit`, following `next_page_token` as
+     * needed. `hasMore` says whether older ones exist: a source that syncs hourly has
+     * thousands, so this is a window, not the whole history.
+     */
+    async listSyncs(
+      integrationId: string,
+      sourceId: string,
+      limit: number,
+    ): Promise<{ syncs: IngestionSync[]; hasMore: boolean }> {
+      const syncs: IngestionSync[] = [];
+      let pageToken: string | undefined;
+      const seen = new Set<string>();
+      do {
+        const params = new URLSearchParams({
+          pageSize: String(Math.min(Math.max(limit - syncs.length, 1), PAGE_SIZE)),
+        });
+        if (pageToken) params.set('pageToken', pageToken);
+        const res = await client.get<IngestionSyncListResponse>(
+          `${ENDPOINTS.INGESTION_SYNCS(integrationId, sourceId)}?${params}`,
+        );
+        syncs.push(...(res.syncs ?? []));
+        pageToken = res.next_page_token || undefined;
+        // A server that keeps handing back the same token would loop forever.
+        if (pageToken !== undefined) {
+          if (seen.has(pageToken)) {
+            pageToken = undefined;
+            break;
+          }
+          seen.add(pageToken);
+        }
+      } while (pageToken && syncs.length < limit);
+      return {
+        syncs: syncs.slice(0, limit),
+        hasMore: pageToken !== undefined || syncs.length > limit,
+      };
+    },
+
+    getSync(integrationId: string, sourceId: string, syncJobId: number): Promise<IngestionSync> {
+      return client.get<IngestionSync>(
+        ENDPOINTS.INGESTION_SYNC(integrationId, sourceId, syncJobId),
+      );
+    },
+
+    /**
+     * Failing records of a sync, grouped by error type and field. The records carry the
+     * customer's own row data, so the call is `sensitive`: `--debug` withholds the body.
+     */
+    async getSyncErrorSamples(
+      integrationId: string,
+      sourceId: string,
+      syncJobId: number,
+    ): Promise<IngestionErrorSampleItem[]> {
+      const res = await client.get<IngestionErrorSamplesResponse>(
+        ENDPOINTS.INGESTION_SYNC_ERROR_SAMPLES(integrationId, sourceId, syncJobId),
+        SENSITIVE,
+      );
+      return res.items ?? [];
+    },
+
+    /** The sync's detailed trace log as CSV text. Row data again, so `sensitive`. */
+    getSyncTraces(integrationId: string, sourceId: string, syncJobId: number): Promise<string> {
+      return client.getText(
+        ENDPOINTS.INGESTION_SYNC_TRACES(integrationId, sourceId, syncJobId),
         SENSITIVE,
       );
     },
