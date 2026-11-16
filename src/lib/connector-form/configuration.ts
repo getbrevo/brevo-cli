@@ -18,6 +18,9 @@ export interface BuildResult {
 /** What a secret's value is replaced by wherever a configuration is shown. */
 export const REDACTED = '********';
 
+/** The message of a required field left blank, for a caller that needs to tell it apart. */
+export const REQUIRED_MESSAGE = 'is required';
+
 type Obj = Record<string, unknown>;
 
 function isObj(value: unknown): value is Obj {
@@ -72,7 +75,7 @@ function buildField(node: FieldNode, answer: unknown, errors: FieldError[]): unk
   if (node.kind === 'boolean' && isBlank(value)) value = false;
 
   if (isBlank(value)) {
-    if (node.required) errors.push({ path: node.path, message: 'is required' });
+    if (node.required) errors.push({ path: node.path, message: REQUIRED_MESSAGE });
     return undefined;
   }
 
