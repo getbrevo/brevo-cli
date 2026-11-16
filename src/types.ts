@@ -929,3 +929,65 @@ export interface IngestionErrorSampleItem {
 export interface IngestionErrorSamplesResponse {
   items: IngestionErrorSampleItem[];
 }
+
+// ── Data ingestion: CEL formulas ──
+// Shapes follow the service's code, not its OpenAPI file, which still describes the older
+// `{ formulas: { name: { expression } } }` request and a `formulas` / `error` response.
+
+/** A field's data type as the CEL endpoints take it: `{ type: 'string' }`, with `items`, `fields`, … */
+export type IngestionFieldSpec = Record<string, unknown> | null;
+
+/** Field name to data type. The `fields` of a stream, converted, is the usual source. */
+export type IngestionFieldMap = Record<string, IngestionFieldSpec>;
+
+/** Field name to CEL expression. Plain strings: an expression is not wrapped in an object. */
+export type IngestionFormulaMap = Record<string, string>;
+
+/** The CEL editor's operators, functions, variables, types and features, as served. */
+export interface IngestionCelConfig {
+  operators?: Record<string, unknown>[];
+  functions?: Record<string, unknown>[];
+  variables?: Record<string, unknown>[];
+  types?: Record<string, unknown>[];
+  features?: Record<string, unknown>[];
+}
+
+export interface IngestionFormulaLocation {
+  start_line: number;
+  start_column: number;
+  stop_line: number;
+  stop_column: number;
+}
+
+/** One problem with a formula. Only `type` is certain; the rest depends on it. */
+export interface IngestionFormulaError {
+  type: string;
+  parse?: {
+    message?: string;
+    errors?: { message?: string; location?: IngestionFormulaLocation }[];
+  };
+  check?: {
+    message?: string;
+    errors?: { message?: string; location?: IngestionFormulaLocation }[];
+  };
+  cycle?: { dependency?: { field_name?: string }; fields?: string[] };
+  unsupported_type?: Record<string, unknown>;
+}
+
+export interface IngestionFormulaResult {
+  is_valid: boolean;
+  depends_on?: string[] | null;
+  /** The type the formula produces, when it is valid. */
+  data_type?: Record<string, unknown> | null;
+  /** An entry can be `null`: the server drops an error it cannot classify but keeps its place. */
+  errors?: (IngestionFormulaError | null)[] | null;
+}
+
+export interface IngestionFormulaValidation {
+  results: Record<string, IngestionFormulaResult>;
+}
+
+export interface IngestionAssignableAttributesResponse {
+  /** Field name, computed fields included, to the attributes its type can fill. */
+  assignable_attributes: Record<string, IngestionTargetAttribute[]>;
+}

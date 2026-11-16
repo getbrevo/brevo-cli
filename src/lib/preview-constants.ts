@@ -56,7 +56,12 @@ export const previewEndpoints = {
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs/${syncJobId}/error-samples`,
   INGESTION_SYNC_TRACES: (integrationId: string, sourceId: string, syncJobId: number): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs/${syncJobId}/detailed-traces`,
+  // Not organization-scoped: they work on the field types and formulas in the request alone.
+  INGESTION_CEL_CONFIG: `${INGESTION_BASE}/cel-editor/config`,
+  INGESTION_VALIDATE_FORMULAS: `${INGESTION_BASE}/validate-data-preparations`,
   INGESTION_TARGETS: `${INGESTION_BASE}/target-object-definitions`,
+  INGESTION_TARGET_ASSIGNABLE_ATTRIBUTES: (targetId: string): string =>
+    `${INGESTION_BASE}/target-object-definitions/${encodeURIComponent(targetId)}/assignable-attributes`,
   INGESTION_TARGET_ATTRIBUTES: (targetId: string): string =>
     `${INGESTION_BASE}/target-object-definitions/${encodeURIComponent(targetId)}/attributes`,
   INGESTION_TARGET_ASSOCIATIONS: (targetId: string): string =>

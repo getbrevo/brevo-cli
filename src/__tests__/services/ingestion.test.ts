@@ -439,6 +439,68 @@ describe('services/ingestion', () => {
     });
   });
 
+  describe('CEL formulas', () => {
+    const FIELDS = { email: { type: 'string' } };
+
+    it('posts the fields for the editor configuration and returns it as served', async () => {
+      const served = { operators: [], functions: [{ id: 'size' }], variables: [{ name: 'email' }] };
+      (client.post as jest.Mock).mockResolvedValue(served);
+
+      await expect(service.getCelConfig(FIELDS)).resolves.toBe(served);
+      expect(client.post).toHaveBeenCalledWith('/v3/ingestion/cel-editor/config', {
+        fields: FIELDS,
+      });
+    });
+
+    // The formulas are plain strings: the service's own code decodes them as such.
+    it('posts the fields and the formulas, unwrapped, to be validated in one batch', async () => {
+      const served = { results: { full_name: { is_valid: true } } };
+      (client.post as jest.Mock).mockResolvedValue(served);
+
+      await expect(service.validateFormulas(FIELDS, { full_name: 'email' })).resolves.toBe(served);
+      expect(client.post).toHaveBeenCalledWith('/v3/ingestion/validate-data-preparations', {
+        fields: FIELDS,
+        formulas: { full_name: 'email' },
+      });
+    });
+
+    // An invalid formula is an answer.
+    it('returns invalid formulas instead of throwing', async () => {
+      const served = {
+        results: { bad: { is_valid: false, errors: [{ type: 'ParseError' }, null] } },
+      };
+      (client.post as jest.Mock).mockResolvedValue(served);
+
+      await expect(service.validateFormulas(FIELDS, { bad: '(' })).resolves.toBe(served);
+    });
+
+    it('posts to the target object and unwraps the assignable attributes', async () => {
+      (client.post as jest.Mock).mockResolvedValue({
+        assignable_attributes: { email: [{ key: 'email' }] },
+      });
+
+      await expect(
+        service.getAssignableAttributes('contacts.contact', FIELDS, { x: 'email' }),
+      ).resolves.toEqual({ email: [{ key: 'email' }] });
+      expect(client.post).toHaveBeenCalledWith(
+        '/v3/ingestion/target-object-definitions/contacts.contact/assignable-attributes',
+        { fields: FIELDS, formulas: { x: 'email' } },
+      );
+    });
+
+    it('sends an empty formula set when there are none', async () => {
+      (client.post as jest.Mock).mockResolvedValue({});
+
+      await expect(service.getAssignableAttributes('contacts.contact', FIELDS)).resolves.toEqual(
+        {},
+      );
+      expect(client.post).toHaveBeenCalledWith(expect.any(String), {
+        fields: FIELDS,
+        formulas: {},
+      });
+    });
+  });
+
   it('exposes no connector enable/disable operation', () => {
     expect(Object.keys(service).some((k) => /enable(?!d)|disable/i.test(k))).toBe(false);
   });

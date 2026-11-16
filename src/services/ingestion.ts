@@ -3,6 +3,8 @@ import { ENDPOINTS } from '../lib/constants';
 import { ApiError, CliError } from '../lib/errors';
 import { messages } from '../lang/en';
 import {
+  IngestionAssignableAttributesResponse,
+  IngestionCelConfig,
   IngestionConfiguration,
   IngestionConnector,
   IngestionConnectorListResponse,
@@ -13,6 +15,9 @@ import {
   IngestionIntegration,
   IngestionErrorSampleItem,
   IngestionErrorSamplesResponse,
+  IngestionFieldMap,
+  IngestionFormulaMap,
+  IngestionFormulaValidation,
   IngestionIntegrationListResponse,
   IngestionSource,
   IngestionSourceListItem,
@@ -171,6 +176,45 @@ export function createIngestionService(client: ApiClient) {
           required_attribute_definition_id_groups: [],
         }
       );
+    },
+
+    /**
+     * The CEL editor's operators, functions, variables and types for a set of fields, as
+     * served. Nothing here is organization-specific: only the field types in the request.
+     */
+    getCelConfig(fields: IngestionFieldMap): Promise<IngestionCelConfig> {
+      return client.post<IngestionCelConfig>(ENDPOINTS.INGESTION_CEL_CONFIG, { fields });
+    },
+
+    /**
+     * Check every formula in one batch, since formulas may refer to each other. An invalid
+     * formula is part of a normal answer (`is_valid: false` with its errors), not an
+     * exception: finding and fixing them is the point of calling this.
+     */
+    validateFormulas(
+      fields: IngestionFieldMap,
+      formulas: IngestionFormulaMap,
+    ): Promise<IngestionFormulaValidation> {
+      return client.post<IngestionFormulaValidation>(ENDPOINTS.INGESTION_VALIDATE_FORMULAS, {
+        fields,
+        formulas,
+      });
+    },
+
+    /**
+     * For each field, and each valid formula as a field of its own, the attributes of a
+     * target object that its type can fill.
+     */
+    async getAssignableAttributes(
+      targetId: string,
+      fields: IngestionFieldMap,
+      formulas: IngestionFormulaMap = {},
+    ): Promise<IngestionAssignableAttributesResponse['assignable_attributes']> {
+      const res = await client.post<IngestionAssignableAttributesResponse>(
+        ENDPOINTS.INGESTION_TARGET_ASSIGNABLE_ATTRIBUTES(targetId),
+        { fields, formulas },
+      );
+      return res.assignable_attributes ?? {};
     },
 
     async listTargetAssociations(targetId: string): Promise<IngestionTargetAssociation[]> {
