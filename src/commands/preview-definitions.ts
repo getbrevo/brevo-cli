@@ -18,7 +18,37 @@
 import type { SubcommandGroupDefinition } from '../lib/command-registry';
 import { connectCommand } from './ingestion/connect';
 import { listConnectorsCommand } from './ingestion/connectors';
-import { getIntegrationCommand, listIntegrationsCommand } from './ingestion/integrations';
+import {
+  deleteIntegrationCommand,
+  getIntegrationCommand,
+  listIntegrationsCommand,
+} from './ingestion/integrations';
+import { deleteSourceCommand, getSourceCommand, listSourcesCommand } from './ingestion/sources';
+import { listStreamsCommand } from './ingestion/streams';
+import {
+  getSyncCommand,
+  listSyncsCommand,
+  syncErrorsCommand,
+  syncTracesCommand,
+} from './ingestion/syncs';
+import {
+  listTargetAssociationsCommand,
+  listTargetAttributesCommand,
+  listTargetsCommand,
+} from './ingestion/targets';
+
+const JSON_OPTION = { flags: '--json', description: 'Output as JSON' };
+const INTEGRATION_OPTION = { flags: '--integration <id>', description: 'Integration ID' };
+const SOURCE_OPTION = { flags: '--source <id>', description: 'Source ID' };
+const SYNC_OPTION = { flags: '--sync <id>', description: 'Sync job ID (a number)' };
+const TARGET_OPTION = {
+  flags: '--target <id>',
+  description: 'Target object ID, for example contacts.contact',
+};
+const FORCE_OPTION = { flags: '--force', description: 'Skip confirmation (for CI)' };
+
+/** The string a flag carried, or undefined when it was not given. */
+const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
 /**
  * `brevo ingestion` — configure data-ingestion pipelines.
@@ -75,6 +105,25 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           json: Boolean(opts.json),
         }),
     },
+    {
+      name: 'streams',
+      description: 'List the tables or files an integration can read, with their fields',
+      examples: [
+        'brevo ingestion streams --integration <integration-id>',
+        'brevo ingestion streams --integration <integration-id> --refresh --json',
+      ],
+      options: [
+        INTEGRATION_OPTION,
+        { flags: '--refresh', description: 'Bypass the cache and read the data source again' },
+        JSON_OPTION,
+      ],
+      handler: (opts) =>
+        listStreamsCommand({
+          integration: str(opts.integration),
+          refresh: Boolean(opts.refresh),
+          json: Boolean(opts.json),
+        }),
+    },
   ],
   groups: [
     {
@@ -105,6 +154,211 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           ],
           handler: (opts) =>
             getIntegrationCommand({ id: opts.id as string | undefined, json: Boolean(opts.json) }),
+        },
+        {
+          name: 'delete',
+          description: 'Delete an integration and every source under it',
+          examples: [
+            'brevo ingestion integrations delete --id <integration-id>',
+            'brevo ingestion integrations delete --id <integration-id> --force --json',
+          ],
+          options: [
+            { flags: '--id <id>', description: 'Integration ID' },
+            FORCE_OPTION,
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            deleteIntegrationCommand({
+              id: str(opts.id),
+              force: Boolean(opts.force),
+              json: Boolean(opts.json),
+            }),
+        },
+      ],
+    },
+    {
+      name: 'targets',
+      description: 'Explore the Brevo objects a source can feed',
+      commands: [
+        {
+          name: 'list',
+          description: 'List the target objects (contacts, companies, deals, ...)',
+          examples: ['brevo ingestion targets list', 'brevo ingestion targets list --json'],
+          options: [JSON_OPTION],
+          handler: (opts) => listTargetsCommand({ json: Boolean(opts.json) }),
+        },
+      ],
+      groups: [
+        {
+          name: 'attributes',
+          description: "A target object's attributes",
+          commands: [
+            {
+              name: 'list',
+              description: 'List the attributes of a target object and which ones are required',
+              examples: ['brevo ingestion targets attributes list --target contacts.contact'],
+              options: [TARGET_OPTION, JSON_OPTION],
+              handler: (opts) =>
+                listTargetAttributesCommand({ target: str(opts.target), json: Boolean(opts.json) }),
+            },
+          ],
+        },
+        {
+          name: 'associations',
+          description: "A target object's associations to other objects",
+          commands: [
+            {
+              name: 'list',
+              description: 'List the objects a target can be linked to, and how to match them',
+              examples: ['brevo ingestion targets associations list --target contacts.contact'],
+              options: [TARGET_OPTION, JSON_OPTION],
+              handler: (opts) =>
+                listTargetAssociationsCommand({
+                  target: str(opts.target),
+                  json: Boolean(opts.json),
+                }),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'sources',
+      description: "Inspect an integration's sources",
+      commands: [
+        {
+          name: 'list',
+          description: 'List the sources of an integration',
+          examples: [
+            'brevo ingestion sources list --integration <integration-id>',
+            'brevo ingestion sources list --integration <integration-id> --failures --json',
+          ],
+          options: [
+            INTEGRATION_OPTION,
+            { flags: '--failures', description: 'Explain failed syncs (slower)' },
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            listSourcesCommand({
+              integration: str(opts.integration),
+              failures: Boolean(opts.failures),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'get',
+          description: 'Show a source and its specification',
+          examples: [
+            'brevo ingestion sources get --integration <integration-id> --source <source-id>',
+          ],
+          options: [INTEGRATION_OPTION, SOURCE_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            getSourceCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'delete',
+          description: 'Delete a source and stop any sync running on it',
+          examples: [
+            'brevo ingestion sources delete --integration <integration-id> --source <source-id>',
+            'brevo ingestion sources delete --integration <integration-id> --source <source-id> --force --json',
+          ],
+          options: [INTEGRATION_OPTION, SOURCE_OPTION, FORCE_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            deleteSourceCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              force: Boolean(opts.force),
+              json: Boolean(opts.json),
+            }),
+        },
+      ],
+    },
+    {
+      name: 'syncs',
+      description: "Inspect a source's sync runs",
+      commands: [
+        {
+          name: 'list',
+          description: 'List the most recent syncs of a source',
+          examples: [
+            'brevo ingestion syncs list --integration <integration-id> --source <source-id>',
+            'brevo ingestion syncs list --integration <integration-id> --source <source-id> --limit 100 --json',
+          ],
+          options: [
+            INTEGRATION_OPTION,
+            SOURCE_OPTION,
+            {
+              flags: '--limit <n>',
+              description: 'How many syncs to list (default 20, at most 1000)',
+            },
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            listSyncsCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              limit: str(opts.limit),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'get',
+          description: "Show a sync's status and statistics",
+          examples: [
+            'brevo ingestion syncs get --integration <integration-id> --source <source-id> --sync <job-id>',
+          ],
+          options: [INTEGRATION_OPTION, SOURCE_OPTION, SYNC_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            getSyncCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              sync: str(opts.sync),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'errors',
+          description: "Show why a sync's records failed (record contents only under --json)",
+          examples: [
+            'brevo ingestion syncs errors --integration <integration-id> --source <source-id> --sync <job-id>',
+          ],
+          options: [INTEGRATION_OPTION, SOURCE_OPTION, SYNC_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            syncErrorsCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              sync: str(opts.sync),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'traces',
+          description: "Download a sync's detailed trace log (CSV)",
+          examples: [
+            'brevo ingestion syncs traces --integration <integration-id> --source <source-id> --sync <job-id> --output traces.csv',
+          ],
+          options: [
+            INTEGRATION_OPTION,
+            SOURCE_OPTION,
+            SYNC_OPTION,
+            {
+              flags: '--output <path>',
+              description: 'Write the CSV to a new file (default: stdout)',
+            },
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            syncTracesCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              sync: str(opts.sync),
+              output: str(opts.output),
+              json: Boolean(opts.json),
+            }),
         },
       ],
     },

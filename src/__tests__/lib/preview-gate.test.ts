@@ -173,7 +173,7 @@ describe('the pre-GA gate, end to end', () => {
 
     // Integrations are managed under their own noun, so that sources, syncs and the rest
     // can sit beside them without an unqualified `list` or `get` meaning "integration".
-    it('puts integration list and get under `ingestion integrations`', () => {
+    it('puts the integration commands under `ingestion integrations`', () => {
       const ingestion = buildTree(true).program.commands.find((c) => c.name() === 'ingestion');
       const names = (cmd: { commands: readonly { name: () => string }[] } | undefined) =>
         (cmd?.commands ?? []).map((c) => c.name());
@@ -182,7 +182,41 @@ describe('the pre-GA gate, end to end', () => {
       expect(names(ingestion)).not.toContain('list');
       expect(names(ingestion)).not.toContain('get');
       const integrations = ingestion?.commands.find((c) => c.name() === 'integrations');
-      expect(names(integrations)).toEqual(['list', 'get']);
+      expect(names(integrations)).toEqual(['list', 'get', 'delete']);
+    });
+
+    // The whole surface, as the leaf commands a person can run. A command added or dropped
+    // without this list changing is a change nobody reviewed.
+    it('registers exactly the ingestion commands, in a preview build', () => {
+      type Node = { name: () => string; commands: readonly Node[] };
+      const leaves = (node: Node, prefix = ''): string[] =>
+        node.commands.flatMap((child) =>
+          child.commands.length > 0
+            ? leaves(child, `${prefix}${child.name()} `)
+            : [`${prefix}${child.name()}`],
+        );
+      const ingestion = buildTree(true).program.commands.find((c) => c.name() === 'ingestion');
+
+      expect(leaves(ingestion as Node).sort()).toEqual(
+        [
+          'connect',
+          'connectors',
+          'integrations delete',
+          'integrations get',
+          'integrations list',
+          'sources delete',
+          'sources get',
+          'sources list',
+          'streams',
+          'syncs errors',
+          'syncs get',
+          'syncs list',
+          'syncs traces',
+          'targets associations list',
+          'targets attributes list',
+          'targets list',
+        ].sort(),
+      );
     });
 
     // Not merely hidden: a hidden command still parses, so a script could reach it. A
