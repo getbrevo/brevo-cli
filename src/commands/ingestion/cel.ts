@@ -20,8 +20,9 @@ import { orNotFound, requireOption, RULE, step } from './shared';
  * validation, and the attributes a field can fill.
  *
  * Both inputs are JSON objects read from a file or from stdin, and neither is secret. A
- * `fields` file is the map itself (`{ "email": { "type": "string" } }`), which is what
- * `streams --json` carries under each stream; a `formulas` file maps a field name to a CEL
+ * `fields` file is the map itself (`{ "email": { "type": "string" } }`). The service types
+ * it as the same field map a stream's schema uses, so a stream's `fields` should serve, but
+ * that has not been checked against live output. A `formulas` file maps a field name to a CEL
  * expression written as a string. Only one of the two can come from stdin.
  */
 
