@@ -25,6 +25,12 @@ import {
   listIntegrationsCommand,
 } from './ingestion/integrations';
 import { deleteSourceCommand, getSourceCommand, listSourcesCommand } from './ingestion/sources';
+import {
+  cancelSourceCommand,
+  createSourceCommand,
+  syncSourceCommand,
+  updateSourceCommand,
+} from './ingestion/source-writes';
 import { listStreamsCommand } from './ingestion/streams';
 import {
   getSyncCommand,
@@ -33,6 +39,7 @@ import {
   syncTracesCommand,
 } from './ingestion/syncs';
 import {
+  createTargetAttributeCommand,
   listTargetAssociationsCommand,
   listTargetAttributesCommand,
   listTargetsCommand,
@@ -47,6 +54,14 @@ const TARGET_OPTION = {
   description: 'Target object ID, for example contacts.contact',
 };
 const FORCE_OPTION = { flags: '--force', description: 'Skip confirmation (for CI)' };
+const SPEC_FILE_OPTION = {
+  flags: '--spec-file <path>',
+  description: 'JSON file with the source specification (see `sources get --json`)',
+};
+const SPEC_STDIN_OPTION = {
+  flags: '--spec-stdin',
+  description: 'Read the specification JSON from stdin',
+};
 const FIELDS_FILE_OPTION = {
   flags: '--fields-file <path>',
   description:
@@ -220,6 +235,38 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
                 listTargetAttributesCommand({ target: str(opts.target), json: Boolean(opts.json) }),
             },
             {
+              name: 'create',
+              description: 'Create a custom attribute on a target object (permanent)',
+              examples: [
+                'brevo ingestion targets attributes create --target contacts.contact --label "Customer tier" --spec-file type.json',
+                'echo \'{"type": "text"}\' | brevo ingestion targets attributes create --target contacts.contact --label "Customer tier" --spec-stdin --json',
+              ],
+              options: [
+                TARGET_OPTION,
+                {
+                  flags: '--label <text>',
+                  description: 'The name people will see for the attribute',
+                },
+                {
+                  flags: '--spec-file <path>',
+                  description: 'JSON file with the attribute type, for example {"type": "text"}',
+                },
+                {
+                  flags: '--spec-stdin',
+                  description: 'Read the attribute type JSON from stdin',
+                },
+                JSON_OPTION,
+              ],
+              handler: (opts) =>
+                createTargetAttributeCommand({
+                  target: str(opts.target),
+                  label: str(opts.label),
+                  specFile: str(opts.specFile),
+                  specStdin: Boolean(opts.specStdin),
+                  json: Boolean(opts.json),
+                }),
+            },
+            {
               name: 'assignable',
               description: 'Show which attributes each field, and each valid formula, can fill',
               examples: [
@@ -311,7 +358,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
     },
     {
       name: 'sources',
-      description: "Inspect an integration's sources",
+      description: "Create, inspect and run an integration's sources",
       commands: [
         {
           name: 'list',
@@ -341,6 +388,83 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           options: [INTEGRATION_OPTION, SOURCE_OPTION, JSON_OPTION],
           handler: (opts) =>
             getSourceCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'create',
+          description: 'Create a source from a specification (a stream mapped to a target object)',
+          examples: [
+            'brevo ingestion sources create --integration <integration-id> --spec-file source.json',
+            'cat source.json | brevo ingestion sources create --integration <integration-id> --spec-stdin --json',
+          ],
+          options: [INTEGRATION_OPTION, SPEC_FILE_OPTION, SPEC_STDIN_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            createSourceCommand({
+              integration: str(opts.integration),
+              specFile: str(opts.specFile),
+              specStdin: Boolean(opts.specStdin),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'update',
+          description: "Replace a source's whole specification",
+          examples: [
+            'brevo ingestion sources update --integration <integration-id> --source <source-id> --spec-file source.json',
+          ],
+          options: [
+            INTEGRATION_OPTION,
+            SOURCE_OPTION,
+            SPEC_FILE_OPTION,
+            SPEC_STDIN_OPTION,
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            updateSourceCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              specFile: str(opts.specFile),
+              specStdin: Boolean(opts.specStdin),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'sync',
+          description: 'Start a run of a source (a first one can take hours)',
+          examples: [
+            'brevo ingestion sources sync --integration <integration-id> --source <source-id>',
+            'brevo ingestion sources sync --integration <integration-id> --source <source-id> --type refresh --json',
+          ],
+          options: [
+            INTEGRATION_OPTION,
+            SOURCE_OPTION,
+            {
+              flags: '--type <type>',
+              description:
+                'sync (default) reads what changed; refresh resets the sync state and reads everything again',
+            },
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            syncSourceCommand({
+              integration: str(opts.integration),
+              source: str(opts.source),
+              type: str(opts.type),
+              json: Boolean(opts.json),
+            }),
+        },
+        {
+          name: 'cancel',
+          description: "Cancel a source's running sync (nothing running exits 0)",
+          examples: [
+            'brevo ingestion sources cancel --integration <integration-id> --source <source-id>',
+          ],
+          options: [INTEGRATION_OPTION, SOURCE_OPTION, JSON_OPTION],
+          handler: (opts) =>
+            cancelSourceCommand({
               integration: str(opts.integration),
               source: str(opts.source),
               json: Boolean(opts.json),
