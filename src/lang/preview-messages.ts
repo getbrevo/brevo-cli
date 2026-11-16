@@ -70,6 +70,114 @@ export const previewMessages = {
     `No integration has the ID "${id}".\n\n  Do this:   run brevo ingestion integrations list to see your integrations.`,
   INGESTION_GET_CONFIG_NOTE: 'Secret values are never shown.',
 
+  // --- Flags the discovery commands need, and what to do when they are missing ----------
+  INGESTION_INTEGRATION_REQUIRED:
+    '--integration is required.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --integration <id>.',
+  INGESTION_SOURCE_REQUIRED:
+    '--source is required.\n\n' +
+    '  Do this:   run brevo ingestion sources list --integration <id> to see source IDs, then pass one with --source <id>.',
+  INGESTION_SYNC_REQUIRED:
+    '--sync is required.\n\n' +
+    '  Do this:   run brevo ingestion syncs list --integration <id> --source <id> to see sync job IDs, then pass one with --sync <id>.',
+  INGESTION_TARGET_REQUIRED:
+    '--target is required.\n\n' +
+    '  Do this:   run brevo ingestion targets list to see target object IDs (for example contacts.contact), then pass one with --target <id>.',
+  INGESTION_SYNC_INVALID: (value: string): string =>
+    `--sync must be the numeric ID of a sync job, not "${value}".\n\n` +
+    '  Do this:   run brevo ingestion syncs list --integration <id> --source <id> to see sync job IDs.',
+  INGESTION_LIMIT_INVALID: (max: number): string =>
+    `--limit must be a whole number between 1 and ${max}.`,
+
+  INGESTION_SOURCE_NOT_FOUND: (id: string): string =>
+    `No source has the ID "${id}" in this integration.\n\n` +
+    '  Do this:   run brevo ingestion sources list --integration <id> to see its sources.',
+  INGESTION_SYNC_NOT_FOUND: (id: string): string =>
+    `Nothing was found for sync job ${id}.\n\n` +
+    '  Do this:   check the integration, source and sync IDs: brevo ingestion syncs list --integration <id> --source <id>',
+  INGESTION_TARGET_NOT_FOUND: (id: string): string =>
+    `No target object has the ID "${id}".\n\n` +
+    '  Do this:   run brevo ingestion targets list to see the target objects.',
+
+  // --- brevo ingestion streams ----------------------------------------------------------
+  INGESTION_STREAMS_FETCHING: 'Fetching streams...',
+  INGESTION_STREAMS_HEADER: 'Streams',
+  INGESTION_STREAMS_EMPTY:
+    'This integration exposes no streams.\n\n' +
+    "  Do this:   check the integration's configuration, then run this again with --refresh to bypass the cache.",
+  INGESTION_STREAMS_TOTAL: (count: number): string => `${count} stream${count === 1 ? '' : 's'}`,
+  // An unreachable data source is a state to fix and retry, not a failure of the command.
+  INGESTION_STREAMS_UNREACHABLE: (detail: string): string =>
+    `The data source could not be read${detail ? `: ${detail}` : '.'}\n\n` +
+    "  Do this:   check the integration's configuration and that the source is reachable, then run this again with --refresh.",
+
+  // --- brevo ingestion targets ----------------------------------------------------------
+  INGESTION_TARGETS_FETCHING: 'Fetching target objects...',
+  INGESTION_TARGETS_HEADER: 'Target objects',
+  INGESTION_TARGETS_EMPTY: 'No target objects are available.',
+  INGESTION_TARGETS_TOTAL: (count: number): string =>
+    `${count} target object${count === 1 ? '' : 's'}`,
+  INGESTION_TARGET_ATTRIBUTES_FETCHING: 'Fetching attributes...',
+  INGESTION_TARGET_ATTRIBUTES_HEADER: 'Attributes',
+  INGESTION_TARGET_ATTRIBUTES_EMPTY: 'This target object has no attributes.',
+  INGESTION_TARGET_ATTRIBUTES_TOTAL: (count: number): string =>
+    `${count} attribute${count === 1 ? '' : 's'}`,
+  INGESTION_TARGET_ATTRIBUTES_REQUIRED: 'Map at least one attribute from each group:',
+  INGESTION_TARGET_ASSOCIATIONS_FETCHING: 'Fetching associations...',
+  INGESTION_TARGET_ASSOCIATIONS_HEADER: 'Associations',
+  INGESTION_TARGET_ASSOCIATIONS_EMPTY: 'This target object has no associations.',
+  INGESTION_TARGET_ASSOCIATIONS_TOTAL: (count: number): string =>
+    `${count} association${count === 1 ? '' : 's'}`,
+
+  // --- brevo ingestion sources ----------------------------------------------------------
+  INGESTION_SOURCES_FETCHING: 'Fetching sources...',
+  INGESTION_SOURCES_HEADER: 'Sources',
+  INGESTION_SOURCES_EMPTY: 'This integration has no sources yet.',
+  INGESTION_SOURCES_TOTAL: (count: number): string => `${count} source${count === 1 ? '' : 's'}`,
+  INGESTION_SOURCE_FETCHING: 'Fetching the source...',
+  INGESTION_SOURCE_HEADER: 'Source',
+  INGESTION_SOURCE_DELETING: 'Deleting the source...',
+  INGESTION_SOURCE_DELETED: (id: string): string => `Deleted source ${id}.`,
+  INGESTION_SOURCE_DELETE_CONSEQUENCE: 'This deletes the source and stops any sync running on it.',
+
+  // --- brevo ingestion integrations delete ----------------------------------------------
+  INGESTION_DELETE_ID_REQUIRED:
+    '--id is required.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
+  INGESTION_INTEGRATION_DELETING: 'Deleting the integration...',
+  INGESTION_INTEGRATION_DELETED: (id: string): string => `Deleted integration ${id}.`,
+  INGESTION_INTEGRATION_DELETE_CONSEQUENCE:
+    'This deletes the integration and every source under it.',
+
+  // --- Confirming a delete ---------------------------------------------------------------
+  INGESTION_DELETE_PROMPT: (what: string): string => `Delete ${what}? This cannot be undone.`,
+  INGESTION_DELETE_CANCELLED: 'Cancelled. Nothing was deleted.',
+  INGESTION_DELETE_NEEDS_FORCE: (what: string): string =>
+    `Deleting ${what} cannot be undone, and there is no terminal to confirm in.\n\n` +
+    '  Do this:   run it again with --force to confirm.',
+
+  // --- brevo ingestion syncs ------------------------------------------------------------
+  INGESTION_SYNCS_FETCHING: 'Fetching syncs...',
+  INGESTION_SYNCS_HEADER: 'Syncs',
+  INGESTION_SYNCS_EMPTY: 'This source has not synced yet.',
+  INGESTION_SYNCS_TOTAL: (count: number): string => `${count} sync${count === 1 ? '' : 's'}`,
+  INGESTION_SYNCS_MORE: 'Older syncs exist: raise --limit to see more.',
+  INGESTION_SYNC_FETCHING: 'Fetching the sync...',
+  INGESTION_SYNC_HEADER: 'Sync',
+  INGESTION_SYNC_ERRORS_FETCHING: 'Fetching error samples...',
+  INGESTION_SYNC_ERRORS_HEADER: 'Error samples',
+  INGESTION_SYNC_ERRORS_EMPTY: 'This sync has no error samples.',
+  INGESTION_SYNC_ERRORS_RECORDS_NOTE:
+    'Record contents are your data and are not shown here. Use --json to read them.',
+  INGESTION_SYNC_TRACES_FETCHING: 'Downloading the trace log...',
+  INGESTION_SYNC_TRACES_WRITTEN: (path: string, bytes: number): string =>
+    `Wrote ${bytes} bytes to ${path}.`,
+  INGESTION_SYNC_TRACES_EXISTS: (path: string): string =>
+    `${path} already exists.\n\n  Do this:   choose another path, or remove the file first.`,
+  INGESTION_SYNC_TRACES_UNWRITABLE: (path: string): string => `Cannot write ${path}.`,
+  INGESTION_SYNC_TRACES_NOTE:
+    'The trace log contains rows from your data, so the file is readable only by you.',
+
   // --- Collecting a connector configuration without prompts ---------------------------
   // None of these ever contains a value the user supplied: only field names, env var names
   // and file paths. A secret that reaches an error message has reached a log.

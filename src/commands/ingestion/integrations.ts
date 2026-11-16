@@ -8,6 +8,7 @@ import { jsonOutput } from '../../lib/json-output';
 import { createSpinner } from '../../lib/ui';
 import { inquirerPrompter } from './prompter';
 import { ingestionGate, ingestionService } from './runtime';
+import { confirmDelete } from './shared';
 
 const RULE = '──────────────────────────────────────';
 
@@ -125,5 +126,42 @@ export const getIntegrationCommand = withCommandHandler(
       process.stdout.write(`    ${line}\n`);
     }
     process.stdout.write('\n');
+  },
+);
+
+/**
+ * Delete an integration and every source under it. The ID must be given: a picker is a
+ * poor way to choose what to destroy.
+ */
+export const deleteIntegrationCommand = withCommandHandler(
+  async (options: { id?: string; force?: boolean; json?: boolean }): Promise<void> => {
+    const id = options.id?.trim();
+    if (!id) throw new CliError(messages.INGESTION_DELETE_ID_REQUIRED);
+
+    // Before the question: an organization without ingestion should not be asked to confirm.
+    await ingestionGate.ensureEnabled();
+    const go = await confirmDelete(
+      `integration ${cleanText(id)}`,
+      messages.INGESTION_INTEGRATION_DELETE_CONSEQUENCE,
+      options,
+    );
+    if (!go) return;
+
+    try {
+      await step(messages.INGESTION_INTEGRATION_DELETING, options.json, () =>
+        ingestionService.deleteIntegration(id),
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 404) {
+        throw new CliError(messages.INGESTION_GET_NOT_FOUND(cleanText(id)));
+      }
+      throw err;
+    }
+
+    if (options.json) {
+      jsonOutput({ deleted: true, integration_id: id });
+      return;
+    }
+    logInfo(`\n  ${messages.INGESTION_INTEGRATION_DELETED(cleanText(id))}\n`);
   },
 );

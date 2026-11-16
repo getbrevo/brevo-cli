@@ -1,4 +1,5 @@
 import {
+  deleteIntegrationCommand,
   getIntegrationCommand,
   listIntegrationsCommand,
 } from '../../../commands/ingestion/integrations';
@@ -9,6 +10,7 @@ jest.mock('../../../commands/ingestion/runtime', () => ({
     listIntegrations: jest.fn(),
     getIntegration: jest.fn(),
     getConnectorSpec: jest.fn(),
+    deleteIntegration: jest.fn(),
   },
   ingestionGate: {
     ensureEnabled: jest.fn(),
@@ -16,11 +18,11 @@ jest.mock('../../../commands/ingestion/runtime', () => ({
   },
 }));
 jest.mock('../../../commands/ingestion/prompter', () => ({
-  inquirerPrompter: { select: jest.fn() },
+  inquirerPrompter: { select: jest.fn(), confirm: jest.fn() },
 }));
 
 import { inquirerPrompter } from '../../../commands/ingestion/prompter';
-import { ingestionService } from '../../../commands/ingestion/runtime';
+import { ingestionGate, ingestionService } from '../../../commands/ingestion/runtime';
 
 const svc = ingestionService as jest.Mocked<typeof ingestionService>;
 
@@ -62,6 +64,7 @@ describe('ingestion/integrations', () => {
     svc.listIntegrations.mockResolvedValue([INTEGRATION]);
     svc.getIntegration.mockResolvedValue(INTEGRATION);
     svc.getConnectorSpec.mockResolvedValue(SPEC);
+    svc.deleteIntegration.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -152,6 +155,60 @@ describe('ingestion/integrations', () => {
       await getIntegrationCommand({});
 
       expect(svc.getIntegration).toHaveBeenCalledWith('int-001');
+    });
+  });
+  describe('delete', () => {
+    it('requires --id: a picker is a poor way to choose what to destroy', async () => {
+      setTTY(true);
+
+      await expect(deleteIntegrationCommand({ force: true })).rejects.toThrow('--id is required');
+      expect(inquirerPrompter.select).not.toHaveBeenCalled();
+      expect(svc.deleteIntegration).not.toHaveBeenCalled();
+    });
+
+    it('refuses without --force when there is no terminal, and deletes nothing', async () => {
+      await expect(deleteIntegrationCommand({ id: 'int-001' })).rejects.toThrow(/--force/);
+      expect(svc.deleteIntegration).not.toHaveBeenCalled();
+    });
+
+    it('checks entitlement before asking anything', async () => {
+      (ingestionGate.ensureEnabled as jest.Mock).mockRejectedValueOnce(new Error('not enabled'));
+
+      await expect(deleteIntegrationCommand({ id: 'int-001', force: true })).rejects.toThrow(
+        'not enabled',
+      );
+      expect(svc.deleteIntegration).not.toHaveBeenCalled();
+    });
+
+    it('deletes under --force and reports it', async () => {
+      await deleteIntegrationCommand({ id: 'int-001', force: true });
+
+      expect(svc.deleteIntegration).toHaveBeenCalledWith('int-001');
+      expect(output()).toContain('Deleted integration int-001');
+      expect(output()).toContain('every source under it');
+    });
+
+    it('reports the deletion as JSON under --force --json', async () => {
+      await deleteIntegrationCommand({ id: 'int-001', force: true, json: true });
+
+      expect(JSON.parse(output())).toEqual({ deleted: true, integration_id: 'int-001' });
+    });
+
+    it('does nothing when the question is answered no', async () => {
+      setTTY(true);
+      (inquirerPrompter.confirm as jest.Mock).mockResolvedValue(false);
+
+      await deleteIntegrationCommand({ id: 'int-001' });
+
+      expect(svc.deleteIntegration).not.toHaveBeenCalled();
+    });
+
+    it('turns a 404 into a message naming the ID', async () => {
+      svc.deleteIntegration.mockRejectedValue(new ApiError('not found', 404));
+
+      await expect(deleteIntegrationCommand({ id: 'int-999', force: true })).rejects.toThrow(
+        /No integration has the ID "int-999"/,
+      );
     });
   });
 });
