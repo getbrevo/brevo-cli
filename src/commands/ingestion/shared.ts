@@ -1,4 +1,5 @@
 import { messages } from '../../lang/en';
+import { cleanText } from '../../lib/connector-form/text';
 import { ApiError, CliError } from '../../lib/errors';
 import { color, logInfo } from '../../lib/logger';
 import { createSpinner } from '../../lib/ui';
@@ -91,4 +92,78 @@ export async function confirmDelete(
   });
   if (!confirmed) logInfo(`\n  ${messages.INGESTION_DELETE_CANCELLED}\n`);
   return confirmed;
+}
+
+/** The most reasons printed for one failure. */
+const MAX_REASONS = 20;
+const MAX_DETAILS = 160;
+
+/** One entry of a validation failure's list, as a line for a person. */
+function reasonLine(entry: unknown): string | undefined {
+  if (entry === null || typeof entry !== 'object') return undefined;
+  const { reason, message, details } = entry as Record<string, unknown>;
+  if (typeof reason !== 'string' && typeof message !== 'string') return undefined;
+  const parts = [
+    typeof reason === 'string' ? reason : '',
+    typeof message === 'string' ? message : '',
+  ]
+    .filter(Boolean)
+    .join(': ');
+  let extra = '';
+  if (details !== null && typeof details === 'object' && Object.keys(details).length > 0) {
+    const json = JSON.stringify(details);
+    extra = ` ${json.length > MAX_DETAILS ? `${json.slice(0, MAX_DETAILS)}…` : json}`;
+  }
+  return cleanText(`${parts}${extra}`);
+}
+
+/**
+ * Show a validation failure's own reasons.
+ *
+ * A request the server refuses as invalid (400 or 422) lists what is wrong under
+ * `details.errors`, and that list is what the user needs: the message alone is only "source
+ * spec validation error". Reasons are printed as the server words them, cleaned, and capped.
+ * A failure without such a list, or any other status, passes through untouched.
+ */
+export async function orInvalid<T>(action: () => Promise<T>, what: string): Promise<T> {
+  try {
+    return await action();
+  } catch (err) {
+    if (err instanceof ApiError && (err.statusCode === 400 || err.statusCode === 422)) {
+      const details = err.body?.details;
+      const list = (details as { errors?: unknown } | undefined)?.errors;
+      if (Array.isArray(list)) {
+        const lines = list.map(reasonLine).filter((line): line is string => line !== undefined);
+        if (lines.length > 0) {
+          throw new CliError(
+            messages.INGESTION_REQUEST_INVALID(
+              what,
+              lines.slice(0, MAX_REASONS),
+              Math.max(0, lines.length - MAX_REASONS),
+            ),
+          );
+        }
+      }
+    }
+    throw err;
+  }
+}
+
+/**
+ * Turn "a change is already in progress" into the sentence for this command. Matched on the
+ * API's stable code, not on its wording.
+ */
+export async function orBusy<T>(action: () => Promise<T>, message: () => string): Promise<T> {
+  try {
+    return await action();
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      err.statusCode === 409 &&
+      err.body?.error === 'resource_change_in_progress'
+    ) {
+      throw new CliError(message());
+    }
+    throw err;
+  }
 }

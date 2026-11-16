@@ -1,10 +1,12 @@
 import { messages } from '../../lang/en';
 import { withCommandHandler } from '../../lib/command-handler';
 import { cleanText } from '../../lib/connector-form/text';
+import { CliError } from '../../lib/errors';
 import { jsonOutput } from '../../lib/json-output';
 import { color, logInfo } from '../../lib/logger';
+import { processJsonInputDeps, readJsonInput, type JsonInputFlags } from './json-input';
 import { ingestionService } from './runtime';
-import { orNotFound, requireOption, RULE, step } from './shared';
+import { orInvalid, orNotFound, requireOption, RULE, step } from './shared';
 
 type TargetOptions = { target?: string; json?: boolean };
 
@@ -139,5 +141,58 @@ export const listTargetAssociationsCommand = withCommandHandler(
     process.stdout.write(
       `  ${color('90', messages.INGESTION_TARGET_ASSOCIATIONS_TOTAL(associations.length))}\n\n`,
     );
+  },
+);
+
+const ATTRIBUTE_SPEC_FLAGS: JsonInputFlags = { file: '--spec-file', stdin: '--spec-stdin' };
+
+/**
+ * Create a custom attribute on a target object. It is permanent on the account, so the type is
+ * checked only for a `type` here and left to the server for the rest (its options, its
+ * allowed types), whose reasons are shown if it refuses.
+ */
+export const createTargetAttributeCommand = withCommandHandler(
+  async (options: {
+    target?: string;
+    label?: string;
+    specFile?: string;
+    specStdin?: boolean;
+    json?: boolean;
+  }): Promise<void> => {
+    const targetId = requireOption(options.target, messages.INGESTION_TARGET_REQUIRED);
+    const label = requireOption(options.label, messages.INGESTION_ATTRIBUTE_LABEL_REQUIRED);
+    const spec = await readJsonInput(
+      { file: options.specFile, stdin: options.specStdin },
+      ATTRIBUTE_SPEC_FLAGS,
+      processJsonInputDeps(ATTRIBUTE_SPEC_FLAGS),
+    );
+    if (typeof spec.type !== 'string' || spec.type.trim() === '') {
+      throw new CliError(
+        messages.INGESTION_ATTRIBUTE_SPEC_PROBLEMS([
+          messages.INGESTION_SOURCE_SPEC_MISSING_KEY('type'),
+        ]),
+      );
+    }
+
+    const attribute = await orNotFound(
+      () =>
+        orInvalid(
+          () =>
+            step(messages.INGESTION_ATTRIBUTE_CREATING, options.json, () =>
+              ingestionService.createTargetAttribute(targetId, label, spec),
+            ),
+          'attribute type',
+        ),
+      () => messages.INGESTION_TARGET_NOT_FOUND(cleanText(targetId)),
+    );
+
+    if (options.json) {
+      jsonOutput({ target_object_attribute_definition: attribute });
+      return;
+    }
+    logInfo(
+      `\n  ${messages.INGESTION_ATTRIBUTE_CREATED(cleanText(attribute?.key), cleanText(label))}`,
+    );
+    logInfo(`  ${color('90', messages.INGESTION_ATTRIBUTE_CREATED_NEXT)}\n`);
   },
 );

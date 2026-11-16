@@ -208,6 +208,58 @@ export const previewMessages = {
   INGESTION_ASSIGNABLE_EMPTY: 'No fields were given.',
   INGESTION_ASSIGNABLE_NONE: 'no attribute fits this type',
 
+  // --- Creating and running sources, creating attributes ------------------------------
+  INGESTION_SOURCE_SPEC_PROBLEMS: (lines: string[]): string =>
+    `The source specification is missing or has wrong values:\n${lines.map((line) => `  - ${line}`).join('\n')}\n\n` +
+    '  Do this:   see the specification of an existing source with brevo ingestion sources get --json.',
+  INGESTION_SOURCE_SPEC_MISSING_KEY: (key: string): string => `"${key}" is required`,
+  INGESTION_SOURCE_SPEC_BAD_FREQUENCY: (value: string, allowed: string[]): string =>
+    `"sync_frequency" is "${value}", but must be one of: ${allowed.join(', ')}`,
+  // The server's reasons, one per line. The wording is the server's, cleaned; a reason that
+  // names a field or an attribute says which.
+  INGESTION_REQUEST_INVALID: (what: string, lines: string[], more: number): string =>
+    `The ${what} is not valid:\n${lines.map((line) => `  - ${line}`).join('\n')}` +
+    (more > 0 ? `\n  ... and ${more} more` : '') +
+    `\n\n  Do this:   fix ${lines.length === 1 && more === 0 ? 'it' : 'them'} and run this again.`,
+  INGESTION_SOURCE_CREATING: 'Creating the source...',
+  INGESTION_SOURCE_CREATED: (name: string, id: string): string =>
+    `Created source "${name}" (${id}).`,
+  INGESTION_SOURCE_CREATED_NEXT: (integrationId: string, sourceId: string): string =>
+    `Start its first sync with: brevo ingestion sources sync --integration ${integrationId} --source ${sourceId}`,
+  INGESTION_SOURCE_UPDATING: 'Updating the source...',
+  INGESTION_SOURCE_UPDATED: (id: string): string => `Updated source ${id}.`,
+  INGESTION_CHANGE_IN_PROGRESS:
+    'Another change to this source is still in progress.\n\n' +
+    '  Do this:   wait for it to finish, then run this again.',
+  INGESTION_SYNC_TYPE_INVALID: (value: string): string =>
+    `--type must be "sync" or "refresh", not "${value}".`,
+  INGESTION_SOURCE_SYNCING: 'Starting the sync...',
+  INGESTION_SOURCE_SYNC_QUEUED: (type: string, status: string): string =>
+    `Queued a ${type} (status: ${status}).`,
+  INGESTION_SOURCE_SYNC_FOLLOW: (integrationId: string, sourceId: string): string =>
+    `It takes a moment to appear, and a first sync can take hours. Follow it with: brevo ingestion syncs list --integration ${integrationId} --source ${sourceId}`,
+  INGESTION_SOURCE_SYNC_RUNNING: (sourceId: string): string =>
+    `A sync is already running for source ${sourceId}.\n\n` +
+    '  Do this:   follow it with brevo ingestion syncs list, or cancel it with brevo ingestion sources cancel.',
+  INGESTION_SOURCE_CANCELLING: 'Cancelling the sync...',
+  INGESTION_SOURCE_CANCELLED: (status: string): string =>
+    `Cancelled the running sync (status: ${status}).`,
+  INGESTION_SOURCE_CANCEL_NOTHING:
+    'There is nothing to cancel: no sync is running for this source.',
+  INGESTION_SOURCE_CANCEL_FINISHED: (status: string): string =>
+    `There is nothing to cancel: the last run already ended (status: ${status}).`,
+  INGESTION_ATTRIBUTE_LABEL_REQUIRED:
+    '--label is required.\n\n' +
+    '  Do this:   pass the name people will see for the attribute, for example --label "Customer tier".',
+  INGESTION_ATTRIBUTE_SPEC_PROBLEMS: (lines: string[]): string =>
+    `The attribute type is missing or has wrong values:\n${lines.map((line) => `  - ${line}`).join('\n')}\n\n` +
+    '  Do this:   pass a JSON object with a "type", for example {"type": "text"}.',
+  INGESTION_ATTRIBUTE_CREATING: 'Creating the attribute...',
+  INGESTION_ATTRIBUTE_CREATED: (key: string, label: string): string =>
+    `Created attribute ${key} ("${label}").`,
+  INGESTION_ATTRIBUTE_CREATED_NEXT:
+    'Map a source field to it with this key as the attribute_id of a mapping entry.',
+
   // --- Collecting a connector configuration without prompts ---------------------------
   // None of these ever contains a value the user supplied: only field names, env var names
   // and file paths. A secret that reaches an error message has reached a log.

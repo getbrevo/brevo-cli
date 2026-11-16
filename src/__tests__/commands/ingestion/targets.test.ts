@@ -1,4 +1,5 @@
 import {
+  createTargetAttributeCommand,
   listTargetAssociationsCommand,
   listTargetAttributesCommand,
   listTargetsCommand,
@@ -10,10 +11,18 @@ jest.mock('../../../commands/ingestion/runtime', () => ({
     listTargetObjects: jest.fn(),
     listTargetAttributes: jest.fn(),
     listTargetAssociations: jest.fn(),
+    createTargetAttribute: jest.fn(),
   },
   ingestionGate: { guard: jest.fn((action: () => Promise<unknown>) => action()) },
 }));
 
+// The real reader, fed from memory instead of the filesystem and the process's stdin.
+jest.mock('../../../commands/ingestion/json-input', () => ({
+  ...jest.requireActual('../../../commands/ingestion/json-input'),
+  processJsonInputDeps: jest.fn(),
+}));
+
+import { processJsonInputDeps } from '../../../commands/ingestion/json-input';
 import { ingestionService } from '../../../commands/ingestion/runtime';
 
 const svc = ingestionService as jest.Mocked<typeof ingestionService>;
@@ -49,6 +58,8 @@ const ASSOCIATIONS = [
 
 describe('ingestion/targets', () => {
   let stdoutSpy: jest.SpyInstance;
+  let files: Record<string, string>;
+  let stdin: Record<string, string>;
   const output = () => stdoutSpy.mock.calls.map((call) => String(call[0])).join('');
 
   beforeEach(() => {
@@ -57,6 +68,22 @@ describe('ingestion/targets', () => {
     svc.listTargetObjects.mockResolvedValue(TARGETS);
     svc.listTargetAttributes.mockResolvedValue(ATTRIBUTES);
     svc.listTargetAssociations.mockResolvedValue(ASSOCIATIONS);
+    svc.createTargetAttribute.mockResolvedValue({
+      key: 'tier',
+      label: 'Customer tier',
+      type: { kind: 'brevo', type: 'text' },
+      is_system: false,
+    });
+    files = { 'type.json': JSON.stringify({ type: 'text' }) };
+    stdin = {};
+    (processJsonInputDeps as jest.Mock).mockImplementation((flags: { stdin: string }) => ({
+      stdinIsTTY: false,
+      readStdin: async () => stdin[flags.stdin] ?? '',
+      readFile: (path: string) => {
+        if (!(path in files)) throw new Error('ENOENT');
+        return files[path];
+      },
+    }));
   });
 
   afterEach(() => {
@@ -137,6 +164,92 @@ describe('ingestion/targets', () => {
       await listTargetAssociationsCommand({ target: 'contacts.contact' });
 
       expect(output()).toContain('no associations');
+    });
+  });
+  describe('attributes create', () => {
+    const base = { target: 'contacts.contact', label: 'Customer tier', specFile: 'type.json' };
+
+    it('requires the target, the label and the type before asking the API anything', async () => {
+      await expect(
+        createTargetAttributeCommand({ label: 'x', specFile: 'type.json' }),
+      ).rejects.toThrow('--target is required');
+      await expect(
+        createTargetAttributeCommand({ target: 'contacts.contact', specFile: 'type.json' }),
+      ).rejects.toThrow('--label is required');
+      await expect(
+        createTargetAttributeCommand({ target: 'contacts.contact', label: 'x' }),
+      ).rejects.toThrow(/--spec-file <path>.*--spec-stdin/s);
+      expect(svc.createTargetAttribute).not.toHaveBeenCalled();
+    });
+
+    it('refuses a type with no "type" locally', async () => {
+      files['type.json'] = JSON.stringify({ options: [] });
+
+      await expect(createTargetAttributeCommand(base)).rejects.toThrow(/"type" is required/);
+      expect(svc.createTargetAttribute).not.toHaveBeenCalled();
+    });
+
+    it('sends the label and the type as given, options included', async () => {
+      files['type.json'] = JSON.stringify({ type: 'category', options: [{ value: 'gold' }] });
+
+      await createTargetAttributeCommand(base);
+
+      expect(svc.createTargetAttribute).toHaveBeenCalledWith('contacts.contact', 'Customer tier', {
+        type: 'category',
+        options: [{ value: 'gold' }],
+      });
+    });
+
+    it('reads the type from stdin', async () => {
+      stdin['--spec-stdin'] = JSON.stringify({ type: 'text' });
+
+      await createTargetAttributeCommand({
+        target: 'contacts.contact',
+        label: 'Customer tier',
+        specStdin: true,
+      });
+
+      expect(svc.createTargetAttribute).toHaveBeenCalled();
+    });
+
+    it('prints the attribute under its API key name with --json', async () => {
+      await createTargetAttributeCommand({ ...base, json: true });
+
+      expect(JSON.parse(output())).toEqual({
+        target_object_attribute_definition: {
+          key: 'tier',
+          label: 'Customer tier',
+          type: { kind: 'brevo', type: 'text' },
+          is_system: false,
+        },
+      });
+    });
+
+    it('says what was created, and that its key is what a mapping refers to', async () => {
+      await createTargetAttributeCommand(base);
+
+      expect(output()).toContain('Created attribute tier ("Customer tier")');
+      expect(output()).toContain('attribute_id');
+    });
+
+    it("shows the server's reasons when it refuses the type", async () => {
+      svc.createTargetAttribute.mockRejectedValue(
+        new ApiError('invalid', 400, undefined, undefined, {
+          details: { errors: [{ reason: 'unknown-attribute-type' }] },
+        }),
+      );
+
+      await expect(createTargetAttributeCommand(base)).rejects.toThrow(
+        /attribute type is not valid:\n {2}- unknown-attribute-type/,
+      );
+    });
+
+    it('turns a 404 into a message naming the target', async () => {
+      svc.createTargetAttribute.mockRejectedValue(new ApiError('not found', 404));
+
+      await expect(createTargetAttributeCommand({ ...base, target: 'nope.nope' })).rejects.toThrow(
+        /No target object has the ID "nope.nope"/,
+      );
     });
   });
 });
