@@ -23,7 +23,8 @@ import { getIntegrationCommand, listIntegrationsCommand } from './ingestion/inte
 /**
  * `brevo ingestion` — configure data-ingestion pipelines.
  *
- * `connectors`, `connect`, `list` and `get`.
+ * `connectors` and `connect` sit at the top because they are what a person starts with;
+ * everything about an integration once it exists lives under `integrations`.
  */
 export const ingestionCommandGroup: SubcommandGroupDefinition = {
   name: 'ingestion',
@@ -35,28 +36,6 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
       examples: ['brevo ingestion connectors', 'brevo ingestion connectors --json'],
       options: [{ flags: '--json', description: 'Output as JSON' }],
       handler: (opts) => listConnectorsCommand({ json: Boolean(opts.json) }),
-    },
-    {
-      name: 'list',
-      description: 'List your data ingestion integrations',
-      examples: ['brevo ingestion list', 'brevo ingestion list --json'],
-      options: [{ flags: '--json', description: 'Output as JSON' }],
-      handler: (opts) => listIntegrationsCommand({ json: Boolean(opts.json) }),
-    },
-    {
-      name: 'get',
-      description: 'Show an integration and its configuration (secrets are never shown)',
-      examples: [
-        'brevo ingestion get',
-        'brevo ingestion get --id <integration-id>',
-        'brevo ingestion get --id <integration-id> --json',
-      ],
-      options: [
-        { flags: '--id <id>', description: 'Integration ID (shows a picker if omitted)' },
-        { flags: '--json', description: 'Output as JSON' },
-      ],
-      handler: (opts) =>
-        getIntegrationCommand({ id: opts.id as string | undefined, json: Boolean(opts.json) }),
     },
     {
       name: 'connect',
@@ -95,6 +74,39 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           secretsStdin: Boolean(opts.secretsStdin),
           json: Boolean(opts.json),
         }),
+    },
+  ],
+  groups: [
+    {
+      name: 'integrations',
+      description: 'Manage your data ingestion integrations',
+      commands: [
+        {
+          name: 'list',
+          description: 'List your data ingestion integrations',
+          examples: [
+            'brevo ingestion integrations list',
+            'brevo ingestion integrations list --json',
+          ],
+          options: [{ flags: '--json', description: 'Output as JSON' }],
+          handler: (opts) => listIntegrationsCommand({ json: Boolean(opts.json) }),
+        },
+        {
+          name: 'get',
+          description: 'Show an integration and its configuration (secrets are never shown)',
+          examples: [
+            'brevo ingestion integrations get',
+            'brevo ingestion integrations get --id <integration-id>',
+            'brevo ingestion integrations get --id <integration-id> --json',
+          ],
+          options: [
+            { flags: '--id <id>', description: 'Integration ID (shows a picker if omitted)' },
+            { flags: '--json', description: 'Output as JSON' },
+          ],
+          handler: (opts) =>
+            getIntegrationCommand({ id: opts.id as string | undefined, json: Boolean(opts.json) }),
+        },
+      ],
     },
   ],
 };

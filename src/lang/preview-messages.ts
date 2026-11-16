@@ -54,7 +54,7 @@ export const previewMessages = {
   INGESTION_CONNECT_SUCCESS: (name: string, id: string): string =>
     `Connected "${name}" (integration ${id}).`,
 
-  // --- brevo ingestion list / get ------------------------------------------------------
+  // --- brevo ingestion integrations list / get -----------------------------------------
   INGESTION_LIST_FETCHING: 'Fetching integrations...',
   INGESTION_LIST_HEADER: 'Integrations',
   INGESTION_LIST_EMPTY:
@@ -65,9 +65,9 @@ export const previewMessages = {
   INGESTION_GET_PROMPT: 'Which integration?',
   INGESTION_GET_ID_REQUIRED:
     '--id is required when there is no terminal to ask in.\n\n' +
-    '  Do this:   run brevo ingestion list to see integration IDs, then pass one with --id <id>.',
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
   INGESTION_GET_NOT_FOUND: (id: string): string =>
-    `No integration has the ID "${id}".\n\n  Do this:   run brevo ingestion list to see your integrations.`,
+    `No integration has the ID "${id}".\n\n  Do this:   run brevo ingestion integrations list to see your integrations.`,
   INGESTION_GET_CONFIG_NOTE: 'Secret values are never shown.',
 
   // --- Collecting a connector configuration without prompts ---------------------------

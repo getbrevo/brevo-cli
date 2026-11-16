@@ -171,6 +171,20 @@ describe('the pre-GA gate, end to end', () => {
       expect(topLevel(buildTree(false))).not.toContain('ingestion');
     });
 
+    // Integrations are managed under their own noun, so that sources, syncs and the rest
+    // can sit beside them without an unqualified `list` or `get` meaning "integration".
+    it('puts integration list and get under `ingestion integrations`', () => {
+      const ingestion = buildTree(true).program.commands.find((c) => c.name() === 'ingestion');
+      const names = (cmd: { commands: readonly { name: () => string }[] } | undefined) =>
+        (cmd?.commands ?? []).map((c) => c.name());
+
+      expect(names(ingestion)).toEqual(expect.arrayContaining(['connectors', 'connect']));
+      expect(names(ingestion)).not.toContain('list');
+      expect(names(ingestion)).not.toContain('get');
+      const integrations = ingestion?.commands.find((c) => c.name() === 'integrations');
+      expect(names(integrations)).toEqual(['list', 'get']);
+    });
+
     // Not merely hidden: a hidden command still parses, so a script could reach it. A
     // public build must answer exactly as it does for any name the CLI has never had.
     it('leaves `ingestion` unknown to the parser of a public build', () => {
