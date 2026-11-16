@@ -64,8 +64,8 @@ export const previewMessages = {
   INGESTION_GET_FETCHING: 'Fetching the integration...',
   INGESTION_GET_PROMPT: 'Which integration?',
   INGESTION_GET_ID_REQUIRED:
-    '--id is required when there is no terminal to ask in.\n\n' +
-    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
+    '--integration is required when there is no terminal to ask in.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --integration <id>.',
   INGESTION_GET_NOT_FOUND: (id: string): string =>
     `No integration has the ID "${id}".\n\n  Do this:   run brevo ingestion integrations list to see your integrations.`,
   INGESTION_GET_CONFIG_NOTE: 'Secret values are never shown.',
@@ -142,8 +142,8 @@ export const previewMessages = {
 
   // --- brevo ingestion integrations delete ----------------------------------------------
   INGESTION_DELETE_ID_REQUIRED:
-    '--id is required.\n\n' +
-    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
+    '--integration is required.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --integration <id>.',
   INGESTION_INTEGRATION_DELETING: 'Deleting the integration...',
   INGESTION_INTEGRATION_DELETED: (id: string): string => `Deleted integration ${id}.`,
   INGESTION_INTEGRATION_DELETE_CONSEQUENCE:
@@ -262,8 +262,8 @@ export const previewMessages = {
 
   // --- brevo ingestion integrations update / test -------------------------------------
   INGESTION_INTEGRATION_ID_REQUIRED:
-    '--id is required.\n\n' +
-    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --id <id>.',
+    '--integration is required.\n\n' +
+    '  Do this:   run brevo ingestion integrations list to see integration IDs, then pass one with --integration <id>.',
   INGESTION_UPDATE_NOTHING:
     'There is nothing to change.\n\n' +
     '  Do this:   give a new --name, or the fields to change with --field, --config-file or --secrets-stdin.',
@@ -374,4 +374,121 @@ export const previewMessages = {
   // The ingestion endpoint answered, but not with the shape its contract promises.
   INGESTION_SPEC_MISSING: (connectorId: string): string =>
     `The ingestion service returned no configuration specification for connector ${connectorId}.`,
+
+  // --- --help text ----------------------------------------------------------------------
+  // Notes shown on a command's help screen, after its options (see `CommandDefinition.notes`).
+  // Written as the screen shows them: two-space indents, one paragraph per entry. IDs in
+  // examples are placeholders.
+  INGESTION_HELP_OVERVIEW:
+    'Ingestion reads a table or file (a "stream") from an outside data source and writes its\n' +
+    'rows to a Brevo object, such as contacts. It needs an ingestion plan: without one, commands\n' +
+    'exit 1 with "Data ingestion isn\'t available on your current Brevo plan."',
+  INGESTION_HELP_WORKFLOW:
+    'Workflow:\n' +
+    '  1. connectors      List the data sources you can connect\n' +
+    '  2. connect         Connect one (this creates an integration)\n' +
+    "  3. streams         See what the integration can read, and each stream's fields\n" +
+    '  4. targets         Pick the Brevo object to fill: `targets list`, then its attributes\n' +
+    '                     (`targets attributes list`) and associations (`targets associations list`)\n' +
+    '  5. cel             Optional: check formulas that compute fields (`cel validate`)\n' +
+    '  6. sources create  Describe which stream fills which attributes (a JSON specification)\n' +
+    '  7. sources sync    Start the first sync\n' +
+    '  8. syncs           Follow the run (`syncs list`) and see why records failed (`syncs errors`)\n' +
+    '\n' +
+    "Run `brevo ingestion <command> --help` for a command's options and the JSON it takes.",
+  INGESTION_HELP_SCRIPTING:
+    'In scripts: add --json for machine-readable output. With --json, and with no terminal, a\n' +
+    'command never prompts: it fails naming the option that is missing. Deleting then needs --force.',
+
+  // Secrets, for `connect`, `integrations test` and `integrations update`.
+  INGESTION_HELP_SECRETS:
+    'Secret fields (passwords, keys, tokens) are never taken from --field, which would put them\n' +
+    'in your shell history. Give each one by:\n' +
+    '  environment       BREVO_INGESTION_FIELD_<NAME>: the field name in upper case, with a nested\n' +
+    '                    path joined by "__". password is BREVO_INGESTION_FIELD_PASSWORD;\n' +
+    '                    tunnel_method.ssh_key is BREVO_INGESTION_FIELD_TUNNEL_METHOD__SSH_KEY\n' +
+    '  --secrets-stdin   a JSON object on stdin, for example {"password": "..."}\n' +
+    '  --config-file     only with --allow-secrets-in-file, and the file must be private\n' +
+    'A field given twice takes the most explicit value: --field, then stdin, then the environment,\n' +
+    'then --config-file. In a terminal, anything still missing is asked for.',
+  INGESTION_HELP_CONNECT:
+    'The connection is tested before anything is created: if it fails, nothing is, and the\n' +
+    "command exits 1 with the connector's message.",
+  INGESTION_HELP_TEST:
+    'With no change, this tests the integration as stored: the way to re-check one whose streams\n' +
+    "will not load. A failed connection exits 1 with the connector's message. Nothing is saved.",
+  INGESTION_HELP_UPDATE:
+    'Only what you give changes; every other field, secrets included, stays as stored. The new\n' +
+    'configuration is tested first, and if the test fails nothing is saved (exit 1).',
+
+  // The source specification, for `sources create` and `sources update`.
+  INGESTION_HELP_SPEC:
+    'The specification is a JSON object. Required keys:\n' +
+    '  name                  A name for the source\n' +
+    "  target_object_type    The target's type: the part of `targets list`'s ID after the dot\n" +
+    "  target_object_domain  The target's domain: the part before it (contacts.contact is\n" +
+    '                        domain "contacts", type "contact")\n' +
+    '  stream_name           The stream to read (see `streams`)\n' +
+    '  sync_frequency        manually, hourly or daily\n' +
+    '  mapping               Which stream field fills which attribute (below)\n' +
+    'Optional keys:\n' +
+    "  stream_namespace      The stream's namespace, if it has one\n" +
+    '  stream_field_names    The stream fields to read, as an array\n' +
+    '  formula_fields        {"full_name": "first_name + \' \' + last_name"}: fields computed with CEL\n' +
+    '  cursor_field          The field that tells a sync which rows are new\n' +
+    '  list_ids              {"add": [101], "remove": [102]}: lists every ingested contact joins or\n' +
+    '                        leaves (contacts only)\n' +
+    '  subscriptions         {"email": {"status": "subscribed"}, "sms": {"status": "blocklisted"}}\n' +
+    '                        for every ingested contact (contacts only)',
+  INGESTION_HELP_MAPPING:
+    'mapping is an array with one entry per stream field (or formula field) to use:\n' +
+    '  {"source_field": "email", "type": "Attribute",\n' +
+    '   "attribute": {"attribute_id": "email"}}\n' +
+    '  {"source_field": "company_id", "type": "AssociatedObjectIdentifier",\n' +
+    '   "associated_object_identifier": {"to_object": {"domain": "contacts", "type": "company"},\n' +
+    '                                    "identifier_id": "<identifier-id>"}}\n' +
+    'Copy attribute_id from `targets attributes list` as printed: IDs have no prefix and their case\n' +
+    'varies (for contacts: email, SMS, EXT_ID). Copy to_object and identifier_id from\n' +
+    '`targets associations list`. An older object form, {"contacts:contact:EMAIL": "email"}, is\n' +
+    'still accepted, but write the array.\n' +
+    'In formulas, name fields as they are: first_name, not record.first_name.',
+  INGESTION_HELP_SPEC_EXAMPLE:
+    'Example source.json:\n' +
+    '  {\n' +
+    '    "name": "Customers",\n' +
+    '    "target_object_type": "contact",\n' +
+    '    "target_object_domain": "contacts",\n' +
+    '    "stream_name": "customers",\n' +
+    '    "sync_frequency": "daily",\n' +
+    '    "mapping": [\n' +
+    '      {"source_field": "email", "type": "Attribute", "attribute": {"attribute_id": "email"}},\n' +
+    '      {"source_field": "customer_id", "type": "Attribute", "attribute": {"attribute_id": "EXT_ID"}}\n' +
+    '    ]\n' +
+    '  }',
+  INGESTION_HELP_SOURCE_UPDATE:
+    'This replaces the whole specification, so give every key, not only the ones that change.\n' +
+    '`sources get --json` shows the current one.',
+  INGESTION_HELP_SOURCE_SYNC:
+    'This returns no job ID: the sync takes a moment to appear. Follow it with `syncs list`.',
+
+  // The attribute type, for `targets attributes create`.
+  INGESTION_HELP_ATTRIBUTE_TYPE:
+    'The type is a JSON object: {"type": "text"}. "type" is one of: text, date, float, number,\n' +
+    'boolean, category, multi_category, multiple_category, multiple_choice, id, user.\n' +
+    'The category types (category, multi_category, multiple_category, multiple_choice) also take\n' +
+    'their choices: {"type": "category", "options": [{"key": "gold", "label": "Gold"}]}',
+
+  // The two JSON files `cel` and `targets attributes assignable` read: fields, then formulas.
+  INGESTION_HELP_CEL_FIELDS:
+    'The fields file maps each field name to its type: {"first_name": {"type": "string"}}.\n' +
+    'Types: null, boolean, integer, number, string, duration, timestamp, object, array, map,\n' +
+    'dynamic, unknown. The names are the ones `streams` prints.',
+  INGESTION_HELP_CEL_FORMULAS:
+    'The formulas file maps a name to its expression, written as a string:\n' +
+    '{"full_name": "first_name + \' \' + last_name"}. Refer to fields by name, not record.<name>.',
+
+  INGESTION_HELP_DELETE_INTEGRATION: 'Needs --force when there is no terminal or you pass --json.',
+  INGESTION_HELP_TRACES:
+    'With --output, the CSV goes to a new file that only you can read (mode 0600). An existing\n' +
+    'file is never overwritten: pick another path.',
 } as const;

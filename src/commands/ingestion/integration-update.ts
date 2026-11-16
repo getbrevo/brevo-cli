@@ -24,7 +24,7 @@ import { orBusy, orNotFound, requireOption, step } from './shared';
  */
 
 interface ChangeOptions {
-  id?: string;
+  integration?: string;
   name?: string;
   field?: string[];
   configFile?: string;
@@ -56,7 +56,7 @@ function leafPaths(value: Record<string, unknown>, prefix: string[] = []): strin
 
 /** Fetch the integration and its connector's spec, and apply the supplied change to it. */
 async function propose(options: ChangeOptions): Promise<Proposal> {
-  const id = requireOption(options.id, messages.INGESTION_INTEGRATION_ID_REQUIRED);
+  const id = requireOption(options.integration, messages.INGESTION_INTEGRATION_ID_REQUIRED);
 
   const integration = await orNotFound(
     () =>

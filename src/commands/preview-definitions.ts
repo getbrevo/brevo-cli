@@ -16,6 +16,7 @@
  * empties.
  */
 import type { SubcommandGroupDefinition } from '../lib/command-registry';
+import { messages } from '../lang/en';
 import { connectCommand } from './ingestion/connect';
 import { listConnectorsCommand } from './ingestion/connectors';
 import { assignableAttributesCommand, celConfigCommand, celValidateCommand } from './ingestion/cel';
@@ -47,24 +48,30 @@ import {
 } from './ingestion/targets';
 
 const JSON_OPTION = { flags: '--json', description: 'Output as JSON' };
-const INTEGRATION_OPTION = { flags: '--integration <id>', description: 'Integration ID' };
-const SOURCE_OPTION = { flags: '--source <id>', description: 'Source ID' };
-const SYNC_OPTION = { flags: '--sync <id>', description: 'Sync job ID (a number)' };
+const INTEGRATION_OPTION = {
+  flags: '--integration <id>',
+  description: 'Integration ID (see `integrations list`)',
+};
+const SOURCE_OPTION = { flags: '--source <id>', description: 'Source ID (see `sources list`)' };
+const SYNC_OPTION = {
+  flags: '--sync <id>',
+  description: 'Sync job ID, a number (see `syncs list`)',
+};
 const TARGET_OPTION = {
   flags: '--target <id>',
-  description: 'Target object ID, for example contacts.contact',
+  description: 'Target object ID, for example contacts.contact (see `targets list`)',
 };
 const FORCE_OPTION = { flags: '--force', description: 'Skip confirmation (for CI)' };
 const SPEC_FILE_OPTION = {
   flags: '--spec-file <path>',
-  description: 'JSON file with the source specification (see `sources get --json`)',
+  description: 'JSON file with the source specification (shape below)',
 };
 const SPEC_STDIN_OPTION = {
   flags: '--spec-stdin',
   description: 'Read the specification JSON from stdin',
 };
 const CHANGE_OPTIONS = [
-  { flags: '--id <id>', description: 'Integration ID' },
+  { flags: '--integration <id>', description: 'Integration ID (see `integrations list`)' },
   { flags: '--name <name>', description: 'A new name for the integration' },
   {
     flags: '--field <key=value>',
@@ -85,7 +92,7 @@ const CHANGE_OPTIONS = [
 
 /** The inputs `integrations test` and `integrations update` share, as their handlers take them. */
 const changeInputs = (opts: Record<string, unknown>) => ({
-  id: str(opts.id),
+  integration: str(opts.integration),
   name: str(opts.name),
   field: opts.field as string[] | undefined,
   configFile: str(opts.configFile),
@@ -124,17 +131,23 @@ const str = (value: unknown): string | undefined => (typeof value === 'string' ?
 export const ingestionCommandGroup: SubcommandGroupDefinition = {
   name: 'ingestion',
   description: 'Configure data ingestion into Brevo',
+  notes: [
+    messages.INGESTION_HELP_OVERVIEW,
+    messages.INGESTION_HELP_WORKFLOW,
+    messages.INGESTION_HELP_SCRIPTING,
+  ],
   commands: [
     {
       name: 'connectors',
       description: 'List the connectors available for data ingestion',
       examples: ['brevo ingestion connectors', 'brevo ingestion connectors --json'],
-      options: [{ flags: '--json', description: 'Output as JSON' }],
+      options: [JSON_OPTION],
       handler: (opts) => listConnectorsCommand({ json: Boolean(opts.json) }),
     },
     {
       name: 'connect',
       description: 'Connect a data source: test its configuration, then create the integration',
+      notes: [messages.INGESTION_HELP_CONNECT, messages.INGESTION_HELP_SECRETS],
       examples: [
         'brevo ingestion connect',
         'brevo ingestion connect --connector <id> --name "Orders DB" --field host=db.example.com',
@@ -157,7 +170,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           flags: '--secrets-stdin',
           description: 'Read fields as a JSON object from stdin (use for secrets in scripts)',
         },
-        { flags: '--json', description: 'Output as JSON (never prompts)' },
+        JSON_OPTION,
       ],
       handler: (opts) =>
         connectCommand({
@@ -202,7 +215,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
             'brevo ingestion integrations list',
             'brevo ingestion integrations list --json',
           ],
-          options: [{ flags: '--json', description: 'Output as JSON' }],
+          options: [JSON_OPTION],
           handler: (opts) => listIntegrationsCommand({ json: Boolean(opts.json) }),
         },
         {
@@ -210,24 +223,31 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           description: 'Show an integration and its configuration (secrets are never shown)',
           examples: [
             'brevo ingestion integrations get',
-            'brevo ingestion integrations get --id <integration-id>',
-            'brevo ingestion integrations get --id <integration-id> --json',
+            'brevo ingestion integrations get --integration <integration-id>',
+            'brevo ingestion integrations get --integration <integration-id> --json',
           ],
           options: [
-            { flags: '--id <id>', description: 'Integration ID (shows a picker if omitted)' },
-            { flags: '--json', description: 'Output as JSON' },
+            {
+              flags: '--integration <id>',
+              description: 'Integration ID (see `integrations list`; a picker if omitted)',
+            },
+            JSON_OPTION,
           ],
           handler: (opts) =>
-            getIntegrationCommand({ id: opts.id as string | undefined, json: Boolean(opts.json) }),
+            getIntegrationCommand({
+              integration: opts.integration as string | undefined,
+              json: Boolean(opts.json),
+            }),
         },
         {
           name: 'test',
           description:
             "Test an integration's connection, as stored or with a change applied (saves nothing)",
           examples: [
-            'brevo ingestion integrations test --id <integration-id>',
-            'brevo ingestion integrations test --id <integration-id> --field host=db.example.com',
+            'brevo ingestion integrations test --integration <integration-id>',
+            'brevo ingestion integrations test --integration <integration-id> --field host=db.example.com',
           ],
+          notes: [messages.INGESTION_HELP_TEST, messages.INGESTION_HELP_SECRETS],
           options: CHANGE_OPTIONS,
           handler: (opts) => testIntegrationCommand(changeInputs(opts)),
         },
@@ -236,28 +256,33 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
           description:
             'Change an integration: its name and the configuration fields you give (tested first)',
           examples: [
-            'brevo ingestion integrations update --id <integration-id> --name "Orders DB (prod)"',
-            'brevo ingestion integrations update --id <integration-id> --field host=db.example.com',
-            'printf \'%s\' "$SECRETS_JSON" | brevo ingestion integrations update --id <integration-id> --secrets-stdin --json',
+            'brevo ingestion integrations update --integration <integration-id> --name "Orders DB (prod)"',
+            'brevo ingestion integrations update --integration <integration-id> --field host=db.example.com',
+            'printf \'%s\' "$SECRETS_JSON" | brevo ingestion integrations update --integration <integration-id> --secrets-stdin --json',
           ],
+          notes: [messages.INGESTION_HELP_UPDATE, messages.INGESTION_HELP_SECRETS],
           options: CHANGE_OPTIONS,
           handler: (opts) => updateIntegrationCommand(changeInputs(opts)),
         },
         {
           name: 'delete',
           description: 'Delete an integration and every source under it',
+          notes: [messages.INGESTION_HELP_DELETE_INTEGRATION],
           examples: [
-            'brevo ingestion integrations delete --id <integration-id>',
-            'brevo ingestion integrations delete --id <integration-id> --force --json',
+            'brevo ingestion integrations delete --integration <integration-id>',
+            'brevo ingestion integrations delete --integration <integration-id> --force --json',
           ],
           options: [
-            { flags: '--id <id>', description: 'Integration ID' },
+            {
+              flags: '--integration <id>',
+              description: 'Integration ID (see `integrations list`)',
+            },
             FORCE_OPTION,
             JSON_OPTION,
           ],
           handler: (opts) =>
             deleteIntegrationCommand({
-              id: str(opts.id),
+              integration: str(opts.integration),
               force: Boolean(opts.force),
               json: Boolean(opts.json),
             }),
@@ -292,6 +317,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
             {
               name: 'create',
               description: 'Create a custom attribute on a target object (permanent)',
+              notes: [messages.INGESTION_HELP_ATTRIBUTE_TYPE],
               examples: [
                 'brevo ingestion targets attributes create --target contacts.contact --label "Customer tier" --spec-file type.json',
                 'echo \'{"type": "text"}\' | brevo ingestion targets attributes create --target contacts.contact --label "Customer tier" --spec-stdin --json',
@@ -304,7 +330,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
                 },
                 {
                   flags: '--spec-file <path>',
-                  description: 'JSON file with the attribute type, for example {"type": "text"}',
+                  description: 'JSON file with the attribute type (shape below)',
                 },
                 {
                   flags: '--spec-stdin',
@@ -324,6 +350,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
             {
               name: 'assignable',
               description: 'Show which attributes each field, and each valid formula, can fill',
+              notes: [messages.INGESTION_HELP_CEL_FIELDS, messages.INGESTION_HELP_CEL_FORMULAS],
               examples: [
                 'brevo ingestion targets attributes assignable --target contacts.contact --fields-file fields.json',
                 'brevo ingestion targets attributes assignable --target contacts.contact --fields-file fields.json --formulas-file formulas.json --json',
@@ -374,6 +401,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'config',
           description: 'List the CEL variables, functions and operators available for some fields',
+          notes: [messages.INGESTION_HELP_CEL_FIELDS],
           examples: [
             'brevo ingestion cel config --fields-file fields.json',
             'cat fields.json | brevo ingestion cel config --fields-stdin --json',
@@ -389,6 +417,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'validate',
           description: 'Check formulas against field types, all at once (invalid ones exit 0)',
+          notes: [messages.INGESTION_HELP_CEL_FIELDS, messages.INGESTION_HELP_CEL_FORMULAS],
           examples: [
             'brevo ingestion cel validate --fields-file fields.json --formulas-file formulas.json',
             'cat formulas.json | brevo ingestion cel validate --fields-file fields.json --formulas-stdin --json',
@@ -451,6 +480,11 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'create',
           description: 'Create a source from a specification (a stream mapped to a target object)',
+          notes: [
+            messages.INGESTION_HELP_SPEC,
+            messages.INGESTION_HELP_MAPPING,
+            messages.INGESTION_HELP_SPEC_EXAMPLE,
+          ],
           examples: [
             'brevo ingestion sources create --integration <integration-id> --spec-file source.json',
             'cat source.json | brevo ingestion sources create --integration <integration-id> --spec-stdin --json',
@@ -467,6 +501,11 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'update',
           description: "Replace a source's whole specification",
+          notes: [
+            messages.INGESTION_HELP_SOURCE_UPDATE,
+            messages.INGESTION_HELP_SPEC,
+            messages.INGESTION_HELP_MAPPING,
+          ],
           examples: [
             'brevo ingestion sources update --integration <integration-id> --source <source-id> --spec-file source.json',
           ],
@@ -489,6 +528,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'sync',
           description: 'Start a run of a source (a first one can take hours)',
+          notes: [messages.INGESTION_HELP_SOURCE_SYNC],
           examples: [
             'brevo ingestion sources sync --integration <integration-id> --source <source-id>',
             'brevo ingestion sources sync --integration <integration-id> --source <source-id> --type refresh --json',
@@ -604,6 +644,7 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
         {
           name: 'traces',
           description: "Download a sync's detailed trace log (CSV)",
+          notes: [messages.INGESTION_HELP_TRACES],
           examples: [
             'brevo ingestion syncs traces --integration <integration-id> --source <source-id> --sync <job-id> --output traces.csv',
           ],

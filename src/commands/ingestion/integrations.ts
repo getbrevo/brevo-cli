@@ -63,8 +63,8 @@ export const listIntegrationsCommand = withCommandHandler(
 );
 
 export const getIntegrationCommand = withCommandHandler(
-  async (options: { id?: string; json?: boolean }): Promise<void> => {
-    let id = options.id;
+  async (options: { integration?: string; json?: boolean }): Promise<void> => {
+    let id = options.integration;
     if (!id) {
       if (options.json || process.stdin.isTTY !== true) {
         throw new CliError(messages.INGESTION_GET_ID_REQUIRED);
@@ -134,8 +134,8 @@ export const getIntegrationCommand = withCommandHandler(
  * poor way to choose what to destroy.
  */
 export const deleteIntegrationCommand = withCommandHandler(
-  async (options: { id?: string; force?: boolean; json?: boolean }): Promise<void> => {
-    const id = options.id?.trim();
+  async (options: { integration?: string; force?: boolean; json?: boolean }): Promise<void> => {
+    const id = options.integration?.trim();
     if (!id) throw new CliError(messages.INGESTION_DELETE_ID_REQUIRED);
 
     // Before the question: an organization without ingestion should not be asked to confirm.
