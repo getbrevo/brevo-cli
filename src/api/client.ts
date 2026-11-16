@@ -145,7 +145,7 @@ function throwResponseError(data: Record<string, unknown>, status: number): neve
   const rawFallback = apiText || `Request failed with status ${status}`;
   const fallback = sanitizeErrorMessage(rawFallback);
   const message = resolveErrorMessage(apiCode, fallback);
-  throw new ApiError(message, status, mapErrorCode(status, apiCode), apiCode);
+  throw new ApiError(message, status, mapErrorCode(status, apiCode), apiCode, data);
 }
 
 function mapErrorCode(status: number, apiCode?: string): ErrorCode | undefined {

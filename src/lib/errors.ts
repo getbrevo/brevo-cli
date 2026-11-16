@@ -44,6 +44,12 @@ export class ApiError extends CliError {
     public readonly statusCode: number,
     public readonly errorCode?: ErrorCode,
     public readonly apiCode?: string,
+    /**
+     * The parsed response body, for a caller that needs more than the message: a validation
+     * failure lists its reasons under `details.errors`, and some endpoints answer with a
+     * status in the body. Never printed as it is — `message` is what reaches the user.
+     */
+    public readonly body?: Record<string, unknown>,
   ) {
     super(message, statusToExitCode(statusCode));
     this.name = 'ApiError';

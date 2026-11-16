@@ -706,6 +706,30 @@ describe('api client', () => {
     });
   });
 
+  describe('the body of a failed call', () => {
+    // Some endpoints put the actionable part in the body, not the message: a validation
+    // failure lists its reasons under `details.errors`.
+    it('is kept on the ApiError, parsed, next to the message', async () => {
+      const body = {
+        error: 'validation_error',
+        message: 'source spec validation error',
+        details: { errors: [{ reason: 'source-spec-mapping-not-set' }] },
+      };
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 422,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify(body)),
+      });
+
+      await expect(client.post('/v3/example', {})).rejects.toMatchObject({
+        statusCode: 422,
+        message: expect.stringContaining('source spec validation error'),
+        body,
+      });
+    });
+  });
+
   describe('client.getText', () => {
     const CSV = 'timestamp,level,message\n2026-11-01T10:00:00Z,error,"bad, value"\n';
 
