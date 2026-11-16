@@ -11,6 +11,8 @@ interface RequestOptions {
   skipAuth?: boolean;
   authHeader?: Record<string, string>;
   sensitive?: boolean;
+  /** Hand back a successful response's body as text, unparsed. See `getText`. */
+  raw?: boolean;
 }
 
 /**
@@ -204,6 +206,20 @@ export class ApiClient {
     return this.request<T>({ method: 'GET', path, sensitive: flags?.sensitive });
   }
 
+  /**
+   * GET an endpoint that answers with a file rather than JSON (a CSV download), returning
+   * the body untouched.
+   *
+   * `get` cannot serve it: `parseResponseData` reads any non-JSON body as an error-shaped
+   * `{ message }`, so a successful CSV would come back as an object wrapping its text — and
+   * a body that happens to parse as JSON would be reshaped too. Only a *successful*
+   * response skips the parse; a failure is still read as JSON and raised as an `ApiError`,
+   * exactly as every other call does.
+   */
+  getText(path: string, flags?: RequestFlags): Promise<string> {
+    return this.request<string>({ method: 'GET', path, sensitive: flags?.sensitive, raw: true });
+  }
+
   post<T>(path: string, body?: unknown, flags?: RequestFlags): Promise<T> {
     return this.request<T>({ method: 'POST', path, body, sensitive: flags?.sensitive });
   }
@@ -322,6 +338,10 @@ export class ApiClient {
     }
 
     const text = await response.text();
+    if (opts.raw && response.ok) {
+      logDebug(`response ${opts.method} ${opts.path}`, opts.sensitive ? WITHHELD_BODY : text);
+      return text as T;
+    }
     const data = parseResponseData(text, response.status);
 
     logDebug(`response ${opts.method} ${opts.path}`, opts.sensitive ? WITHHELD_BODY : data);

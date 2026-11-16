@@ -706,6 +706,73 @@ describe('api client', () => {
     });
   });
 
+  describe('client.getText', () => {
+    const CSV = 'timestamp,level,message\n2026-11-01T10:00:00Z,error,"bad, value"\n';
+
+    it('returns a successful body untouched, where get would wrap it as an object', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve(CSV),
+      });
+
+      const result = await client.getText('/v3/example/traces');
+
+      expect(result).toBe(CSV);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/v3/example/traces'),
+        expect.objectContaining({ method: 'GET' }),
+      );
+    });
+
+    it('does not reshape a body that happens to parse as JSON', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve('12345'),
+      });
+
+      expect(await client.getText('/v3/example/traces')).toBe('12345');
+    });
+
+    it('still raises an ApiError, read as JSON, when the call fails', async () => {
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify({ message: 'sync not found' })),
+      });
+
+      await expect(client.getText('/v3/example/traces')).rejects.toMatchObject({
+        statusCode: 404,
+        message: expect.stringContaining('sync not found'),
+      });
+    });
+
+    it('withholds the body of a sensitive call from the debug log', async () => {
+      process.env.BREVO_DEBUG = '1';
+      try {
+        mockFetch.mockResolvedValue({
+          ok: true,
+          status: 200,
+          headers: new Map(),
+          text: () => Promise.resolve(CSV),
+        });
+
+        await client.getText('/v3/example/traces', { sensitive: true });
+
+        const logged = stderrSpy.mock.calls.map((c) => String(c[0])).join('\n');
+        expect(logged).toContain('GET /v3/example/traces');
+        expect(logged).toContain('[body withheld');
+        expect(logged).not.toContain('bad, value');
+      } finally {
+        delete process.env.BREVO_DEBUG;
+      }
+    });
+  });
+
   // The request body is logged before the fetch, so a payload the server rejects
   // (or never answers) is visible next to the response line under --debug.
   describe('debug request/response logging', () => {
