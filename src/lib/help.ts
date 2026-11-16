@@ -145,6 +145,20 @@ function formatRootHelp(description: string): string {
     `  brevo app scopes update     [--app-id <id>] [--scopes <a,b,c>] [--yes] [--json]`,
     `                                                        Change an M2M app's granted scopes`,
     ``,
+    // PREVIEW BUILDS ONLY. `ingestion` is gated, and `__BREVO_PREVIEW__` is read raw rather
+    // than through `isFeatureAvailable('ingestion')` for the reason `gatedCommandGroups`
+    // does (see `lib/preview.ts`): esbuild folds the ternary and drops the string, so a
+    // public bundle never carries the command name. Hand-aligned like the rest of this
+    // screen, because Commander's `hidden` cannot reach it. At GA, drop the wrapper and
+    // move the lines up with the other groups.
+    ...(__BREVO_PREVIEW__
+      ? [
+          `Ingestion commands (preview):`,
+          `  brevo ingestion <command>                             Connect a data source and ingest it into Brevo`,
+          `                                                        (run \`brevo ingestion --help\` for the workflow)`,
+          ``,
+        ]
+      : []),
     `Run \`brevo <command> --help\` for details on a specific command.`,
     ``,
     `Examples:`,

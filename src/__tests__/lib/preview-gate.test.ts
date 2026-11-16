@@ -265,11 +265,20 @@ describe('the pre-GA gate, end to end', () => {
   });
 
   describe('every other surface is identical in both builds', () => {
-    it('renders identical root and `app` help screens', () => {
+    it('renders identical root and `app` help screens, bar the preview-only ingestion section', () => {
       const published = buildTree(false);
       const preview = buildTree(true);
-      expect(published.rootHelp).toBe(preview.rootHelp);
+      const withoutIngestion = preview.rootHelp.replace(
+        /Ingestion commands \(preview\):\n(?: {2}.*\n)+\n/,
+        '',
+      );
+      expect(withoutIngestion).toBe(published.rootHelp);
       expect(published.appHelp).toBe(preview.appHelp);
+    });
+
+    it('lists `brevo ingestion` on the root help of a preview build only', () => {
+      expect(buildTree(true).rootHelp).toContain('brevo ingestion <command>');
+      expect(buildTree(false).rootHelp).not.toMatch(/ingestion/i);
     });
 
     it('registers the same `brevo app` subcommands', () => {
