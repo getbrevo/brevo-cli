@@ -44,6 +44,10 @@ export const previewEndpoints = {
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources`,
   INGESTION_SOURCE: (integrationId: string, sourceId: string): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}`,
+  INGESTION_SOURCE_EXECUTE: (integrationId: string, sourceId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/execute`,
+  INGESTION_SOURCE_CANCEL: (integrationId: string, sourceId: string): string =>
+    `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/cancel`,
   INGESTION_SYNCS: (integrationId: string, sourceId: string): string =>
     `${INGESTION_BASE}/integrations/${encodeURIComponent(integrationId)}/sources/${encodeURIComponent(sourceId)}/syncs`,
   INGESTION_SYNC: (integrationId: string, sourceId: string, syncJobId: number): string =>

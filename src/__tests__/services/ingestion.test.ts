@@ -501,6 +501,61 @@ describe('services/ingestion', () => {
     });
   });
 
+  describe('writes', () => {
+    const SPEC = { name: 'Contacts', stream_name: 'customers', mapping: [] };
+    const SOURCES_PATH = `/v3/ingestion/integrations/${INTEGRATION_ID}/sources`;
+
+    it('creates a source from the specification as given, and returns only its id', async () => {
+      (client.post as jest.Mock).mockResolvedValue({ source_id: SOURCE_ID });
+
+      await expect(service.createSource(INTEGRATION_ID, SPEC)).resolves.toBe(SOURCE_ID);
+      expect(client.post).toHaveBeenCalledWith(SOURCES_PATH, { source_spec: SPEC });
+    });
+
+    it('replaces a source specification and returns nothing', async () => {
+      (client.put as jest.Mock).mockResolvedValue({});
+
+      await expect(service.updateSource(INTEGRATION_ID, SOURCE_ID, SPEC)).resolves.toBeUndefined();
+      expect(client.put).toHaveBeenCalledWith(`${SOURCES_PATH}/${SOURCE_ID}`, {
+        source_spec: SPEC,
+      });
+    });
+
+    it.each(['sync', 'refresh'] as const)('starts a %s run, with no body', async (type) => {
+      (client.post as jest.Mock).mockResolvedValue({ execution_status: 'pending' });
+
+      await expect(service.runSource(INTEGRATION_ID, SOURCE_ID, type)).resolves.toEqual({
+        execution_status: 'pending',
+      });
+      expect(client.post).toHaveBeenCalledWith(
+        `${SOURCES_PATH}/${SOURCE_ID}/execute?syncType=${type}`,
+      );
+    });
+
+    it('cancels the running sync', async () => {
+      (client.post as jest.Mock).mockResolvedValue({ execution_status: 'cancelled' });
+
+      await expect(service.cancelSource(INTEGRATION_ID, SOURCE_ID)).resolves.toEqual({
+        execution_status: 'cancelled',
+      });
+      expect(client.post).toHaveBeenCalledWith(`${SOURCES_PATH}/${SOURCE_ID}/cancel`);
+    });
+
+    it('creates an attribute from its label and type, and unwraps the definition', async () => {
+      (client.post as jest.Mock).mockResolvedValue({
+        target_object_attribute_definition: { key: 'tier', label: 'Tier' },
+      });
+
+      await expect(
+        service.createTargetAttribute('contacts.contact', 'Tier', { type: 'text' }),
+      ).resolves.toEqual({ key: 'tier', label: 'Tier' });
+      expect(client.post).toHaveBeenCalledWith(
+        '/v3/ingestion/target-object-definitions/contacts.contact/attributes',
+        { label: 'Tier', attribute_spec: { type: 'text' } },
+      );
+    });
+  });
+
   it('exposes no connector enable/disable operation', () => {
     expect(Object.keys(service).some((k) => /enable(?!d)|disable/i.test(k))).toBe(false);
   });

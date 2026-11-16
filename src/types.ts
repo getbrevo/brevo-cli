@@ -991,3 +991,24 @@ export interface IngestionAssignableAttributesResponse {
   /** Field name, computed fields included, to the attributes its type can fill. */
   assignable_attributes: Record<string, IngestionTargetAttribute[]>;
 }
+
+// ── Data ingestion: creating and running sources, creating attributes ──
+
+/** What starting or cancelling a run answers: the status only, no job ID (the job does not exist yet). */
+export interface IngestionExecutionResponse {
+  execution_status: string;
+}
+
+export interface IngestionCreateSourceResponse {
+  source_id: string;
+}
+
+/** How a source is run: `sync` reads what changed; `refresh` resets the sync state and reads everything again. */
+export type IngestionSyncType = 'sync' | 'refresh';
+
+/** A Brevo attribute type: `{ type: 'text' | 'date' | …, options?: […] }`. Passed through, never modelled. */
+export type IngestionAttributeSpec = Record<string, unknown>;
+
+export interface IngestionCreateTargetAttributeResponse {
+  target_object_attribute_definition: IngestionTargetAttribute;
+}

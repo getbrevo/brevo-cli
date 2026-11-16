@@ -12,20 +12,27 @@ import {
   IngestionConnectorSpecResponse,
   IngestionCreateIntegrationRequest,
   IngestionCreateIntegrationResponse,
+  IngestionCreateSourceResponse,
+  IngestionCreateTargetAttributeResponse,
   IngestionIntegration,
+  IngestionAttributeSpec,
   IngestionErrorSampleItem,
+  IngestionExecutionResponse,
   IngestionErrorSamplesResponse,
   IngestionFieldMap,
   IngestionFormulaMap,
   IngestionFormulaValidation,
   IngestionIntegrationListResponse,
   IngestionSource,
+  IngestionSourceSpec,
   IngestionSourceListItem,
   IngestionSourceListResponse,
   IngestionStreamsResponse,
   IngestionSync,
+  IngestionSyncType,
   IngestionSyncListResponse,
   IngestionTargetAssociation,
+  IngestionTargetAttribute,
   IngestionTargetAssociationListResponse,
   IngestionTargetAttributes,
   IngestionTargetAttributesResponse,
@@ -238,6 +245,64 @@ export function createIngestionService(client: ApiClient) {
 
     getSource(integrationId: string, sourceId: string): Promise<IngestionSource> {
       return client.get<IngestionSource>(ENDPOINTS.INGESTION_SOURCE(integrationId, sourceId));
+    },
+
+    /**
+     * Create a source from a specification, passed through as given: the server checks it
+     * against the stream and the target object and answers a failure with the list of reasons
+     * (`ApiError.body.details.errors`). Returns the new source's ID.
+     */
+    async createSource(integrationId: string, spec: IngestionSourceSpec): Promise<string> {
+      const res = await client.post<IngestionCreateSourceResponse>(
+        ENDPOINTS.INGESTION_SOURCES(integrationId),
+        { source_spec: spec },
+      );
+      return res.source_id;
+    },
+
+    /** Replace a source's whole specification. The API answers nothing on success. */
+    async updateSource(
+      integrationId: string,
+      sourceId: string,
+      spec: IngestionSourceSpec,
+    ): Promise<void> {
+      await client.put(ENDPOINTS.INGESTION_SOURCE(integrationId, sourceId), {
+        source_spec: spec,
+      });
+    },
+
+    /**
+     * Start a run. The server only queues it and answers `pending`: no job exists yet, so no
+     * job ID can come back. Watch for it with `listSyncs`.
+     */
+    runSource(
+      integrationId: string,
+      sourceId: string,
+      syncType: IngestionSyncType,
+    ): Promise<IngestionExecutionResponse> {
+      return client.post<IngestionExecutionResponse>(
+        `${ENDPOINTS.INGESTION_SOURCE_EXECUTE(integrationId, sourceId)}?syncType=${syncType}`,
+      );
+    },
+
+    /** Cancel the source's running sync. */
+    cancelSource(integrationId: string, sourceId: string): Promise<IngestionExecutionResponse> {
+      return client.post<IngestionExecutionResponse>(
+        ENDPOINTS.INGESTION_SOURCE_CANCEL(integrationId, sourceId),
+      );
+    },
+
+    /** Create a custom attribute on a target object. The type is passed through as given. */
+    async createTargetAttribute(
+      targetId: string,
+      label: string,
+      attributeSpec: IngestionAttributeSpec,
+    ): Promise<IngestionTargetAttribute> {
+      const res = await client.post<IngestionCreateTargetAttributeResponse>(
+        ENDPOINTS.INGESTION_TARGET_ATTRIBUTES(targetId),
+        { label, attribute_spec: attributeSpec },
+      );
+      return res.target_object_attribute_definition;
     },
 
     /** Delete a source and stop any sync running on it. The API answers nothing on success. */
