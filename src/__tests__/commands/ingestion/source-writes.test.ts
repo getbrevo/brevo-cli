@@ -33,6 +33,7 @@ const SPEC = {
   target_object_type: 'contact',
   target_object_domain: 'contacts',
   stream_name: 'customers',
+  stream_field_names: ['email'],
   sync_frequency: 'daily',
   mapping: [{ source_field: 'email', type: 'Attribute', attribute: { attribute_id: 'email' } }],
   // A key this command does not know: it must reach the server untouched.
@@ -81,8 +82,23 @@ describe('ingestion/source-writes', () => {
         '"target_object_type" is required',
         '"target_object_domain" is required',
         '"stream_name" is required',
+        '"stream_field_names" is required',
         '"sync_frequency" is required',
       ]);
+    });
+
+    // The server answers an empty list with only "empty stream fields".
+    it.each([[[]], ['email'], [{ email: true }]])(
+      'rejects stream_field_names that is not a non-empty list: %j',
+      (value) => {
+        expect(sourceSpecProblems({ ...SPEC, stream_field_names: value })).toEqual([
+          '"stream_field_names" must be a list of at least one field: the names `brevo ingestion streams` prints',
+        ]);
+      },
+    );
+
+    it('does not look at which fields stream_field_names holds', () => {
+      expect(sourceSpecProblems({ ...SPEC, stream_field_names: ['no-such-field'] })).toEqual([]);
     });
 
     it('rejects a frequency the API does not know, listing the ones it does', () => {

@@ -86,6 +86,21 @@ describe('brevo ingestion --help', () => {
       expect(help).toContain('not record.first_name');
     });
 
+    it.each(['sources create', 'sources update'])(
+      'lists stream_field_names among the required keys of `%s`',
+      (path) => {
+        const help = render(find(path));
+        const required = help.slice(help.indexOf('Required keys:'), help.indexOf('Optional keys:'));
+        expect(required).toContain('stream_field_names');
+        expect(help.slice(help.indexOf('Optional keys:'))).not.toMatch(/^\s+stream_field_names\s/m);
+      },
+    );
+
+    it('includes stream_field_names in the example source of `sources create`', () => {
+      const help = render(find('sources create'));
+      expect(help.slice(help.indexOf('Example source.json:'))).toContain('"stream_field_names"');
+    });
+
     it('shows the attribute types on `targets attributes create`', () => {
       const help = render(find('targets attributes create'));
       expect(help).toContain('multiple_choice');

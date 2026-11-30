@@ -26,6 +26,7 @@ const REQUIRED_KEYS = [
   'target_object_type',
   'target_object_domain',
   'stream_name',
+  'stream_field_names',
   'sync_frequency',
   'mapping',
 ] as const;
@@ -39,11 +40,24 @@ interface SpecOptions {
   json?: boolean;
 }
 
-/** What is wrong with a specification before it is worth sending: required keys and the frequency. */
+/**
+ * What is wrong with a specification before it is worth sending: required keys, the frequency,
+ * and that `stream_field_names` lists something. The server refuses an empty list with only
+ * "empty stream fields", so it is said here, with what to do about it. Which names it holds is
+ * the server's to judge, as the mapping's contents are.
+ */
 export function sourceSpecProblems(spec: Record<string, unknown>): string[] {
   const problems: string[] = REQUIRED_KEYS.filter(
     (key) => spec[key] === undefined || spec[key] === null,
   ).map((key) => messages.INGESTION_SOURCE_SPEC_MISSING_KEY(key));
+  const fieldNames = spec.stream_field_names;
+  if (
+    fieldNames !== undefined &&
+    fieldNames !== null &&
+    !(Array.isArray(fieldNames) && fieldNames.length > 0)
+  ) {
+    problems.push(messages.INGESTION_SOURCE_SPEC_BAD_FIELD_NAMES);
+  }
   const frequency = spec.sync_frequency;
   if (
     frequency !== undefined &&

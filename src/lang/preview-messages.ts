@@ -224,6 +224,8 @@ export const previewMessages = {
     `The source specification is missing or has wrong values:\n${lines.map((line) => `  - ${line}`).join('\n')}\n\n` +
     '  Do this:   see the specification of an existing source with brevo ingestion sources get --json.',
   INGESTION_SOURCE_SPEC_MISSING_KEY: (key: string): string => `"${key}" is required`,
+  INGESTION_SOURCE_SPEC_BAD_FIELD_NAMES:
+    '"stream_field_names" must be a list of at least one field: the names `brevo ingestion streams` prints',
   INGESTION_SOURCE_SPEC_BAD_FREQUENCY: (value: string, allowed: string[]): string =>
     `"sync_frequency" is "${value}", but must be one of: ${allowed.join(', ')}`,
   // The server's reasons, one per line. The wording is the server's, cleaned; a reason that
@@ -448,11 +450,12 @@ export const previewMessages = {
     "  target_object_domain  The target's domain: the part before it (contacts.contact is\n" +
     '                        domain "contacts", type "contact")\n' +
     '  stream_name           The stream to read (see `streams`)\n' +
+    '  stream_field_names    The stream fields to read, as an array: the names `streams` prints.\n' +
+    '                        Without them the server refuses the source ("empty stream fields")\n' +
     '  sync_frequency        manually, hourly or daily\n' +
     '  mapping               Which stream field fills which attribute (below)\n' +
     'Optional keys:\n' +
     "  stream_namespace      The stream's namespace, if it has one\n" +
-    '  stream_field_names    The stream fields to read, as an array\n' +
     '  formula_fields        {"full_name": "first_name + \' \' + last_name"}: fields computed with CEL\n' +
     '  cursor_field          The field that tells a sync which rows are new\n' +
     '  list_ids              {"add": [101], "remove": [102]}: lists every ingested contact joins or\n' +
@@ -478,6 +481,7 @@ export const previewMessages = {
     '    "target_object_type": "contact",\n' +
     '    "target_object_domain": "contacts",\n' +
     '    "stream_name": "customers",\n' +
+    '    "stream_field_names": ["email", "customer_id"],\n' +
     '    "sync_frequency": "daily",\n' +
     '    "mapping": [\n' +
     '      {"source_field": "email", "type": "Attribute", "attribute": {"attribute_id": "email"}},\n' +
