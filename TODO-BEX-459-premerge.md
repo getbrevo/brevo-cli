@@ -52,7 +52,8 @@
 ## 4. Release hygiene
 - [x] Commit + push the local changes on `feat/bex-459-iframe-extension-authoring` (pushed, head b1c2fd2).
 - [x] `yarn lint`, `yarn test:ci`, `yarn build` green after the above (last run: 2125 tests, green; public and preview builds both pass).
-- [ ] **Re-create the changeset before merge** (it was removed from the branch on request; this PR changes
+- [x] (done) **Re-create the changeset before merge**: `.changeset/ui-app-authoring-and-install.md` restored from `458ca24` plus the action-link `sandbox` line below.
+      Original note: **Re-create the changeset before merge** (it was removed from the branch on request; this PR changes
       user-visible behaviour, so CLAUDE.md requires exactly one `.changeset/*.md`, bump `minor`). Write it
       so it describes only what a PUBLISHED build gains (the gated iframe surface stays out of it).
       - Start from the removed file: `git show 458ca24:.changeset/ui-app-authoring-and-install.md`
