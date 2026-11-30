@@ -115,6 +115,19 @@ describe('ingestion/connect', () => {
     expect(svc.createIntegration).not.toHaveBeenCalled();
   });
 
+  it('reports a missing --connector or --name before checking entitlement', async () => {
+    (ingestionGate.ensureEnabled as jest.Mock).mockRejectedValue(new Error('not enabled'));
+
+    await expect(connectCommand({ name: 'x', json: true })).rejects.toThrow(
+      '--connector is required',
+    );
+    await expect(connectCommand({ connector: 'conn-001', json: true })).rejects.toThrow(
+      '--name is required',
+    );
+    expect(ingestionGate.ensureEnabled).not.toHaveBeenCalled();
+    (ingestionGate.ensureEnabled as jest.Mock).mockReset();
+  });
+
   it('rejects an unknown connector and lists the valid IDs', async () => {
     await expect(connectCommand({ connector: 'nope', name: 'x' })).rejects.toThrow(
       /"nope"[\s\S]*conn-001, conn-002/,

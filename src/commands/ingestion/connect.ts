@@ -35,6 +35,15 @@ export const connectCommand = withCommandHandler(async (options: ConnectOptions)
   // Stdin is the pipe, not the keyboard, under --secrets-stdin; --json promises no prompts.
   const interactive = !options.json && process.stdin.isTTY === true && !options.secretsStdin;
 
+  // Options that no prompt can supply are checked first, as every other ingestion command
+  // does: a script told its call is malformed should hear that whatever the plan.
+  if (!interactive) {
+    if (options.connector === undefined) {
+      throw new CliError(messages.INGESTION_CONNECT_CONNECTOR_REQUIRED);
+    }
+    if (!options.name?.trim()) throw new CliError(messages.INGESTION_CONNECT_NAME_REQUIRED);
+  }
+
   // Refuse an organization without ingestion before asking a single question.
   await ingestionGate.ensureEnabled();
 
@@ -44,7 +53,6 @@ export const connectCommand = withCommandHandler(async (options: ConnectOptions)
 
   let connectorId = options.connector;
   if (connectorId === undefined) {
-    if (!interactive) throw new CliError(messages.INGESTION_CONNECT_CONNECTOR_REQUIRED);
     if (connectors.length === 0) throw new CliError(messages.INGESTION_CONNECTORS_EMPTY);
     connectorId = await inquirerPrompter.select({
       message: messages.INGESTION_CONNECT_PROMPT_CONNECTOR,
@@ -63,7 +71,6 @@ export const connectCommand = withCommandHandler(async (options: ConnectOptions)
 
   let name = options.name?.trim();
   if (!name) {
-    if (!interactive) throw new CliError(messages.INGESTION_CONNECT_NAME_REQUIRED);
     name = (
       await inquirerPrompter.input({
         message: messages.INGESTION_CONNECT_PROMPT_NAME,
