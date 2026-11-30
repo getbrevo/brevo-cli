@@ -30,6 +30,16 @@ export const previewMessages = {
   INGESTION_CONNECTORS_TOTAL: (count: number): string =>
     `${count} connector${count === 1 ? '' : 's'}`,
 
+  // --- brevo ingestion connectors get --------------------------------------------------
+  INGESTION_CONNECTORS_GET_REQUIRED:
+    '--connector is required.\n\n' +
+    '  Do this:   run brevo ingestion connectors list to see connector IDs, then pass one with --connector <id>.',
+  INGESTION_CONNECTORS_GET_HEADER: 'Connector',
+  INGESTION_CONNECTORS_GET_SETTINGS: 'Settings',
+  INGESTION_CONNECTORS_GET_NO_SETTINGS: 'This connector takes no settings.',
+  INGESTION_CONNECTORS_GET_EXAMPLE:
+    'Example configuration (the settings asked for by default, with stand-in values)',
+
   // --- brevo ingestion connect ---------------------------------------------------------
   INGESTION_CONNECT_PROMPT_CONNECTOR: 'Which connector do you want to connect?',
   INGESTION_CONNECT_PROMPT_NAME: 'Name this integration',
@@ -39,7 +49,7 @@ export const previewMessages = {
 
   INGESTION_CONNECT_CONNECTOR_REQUIRED:
     '--connector is required when there is no terminal to ask in.\n\n' +
-    '  Do this:   run brevo ingestion connectors to list connector IDs, then pass one with --connector <id>.',
+    '  Do this:   run brevo ingestion connectors list to see connector IDs, then pass one with --connector <id>.',
 
   INGESTION_CONNECT_CONNECTOR_UNKNOWN: (id: string, valid: string[]): string =>
     `No connector has the ID "${id}". Available connectors: ${valid.join(', ') || '(none)'}.`,
@@ -386,7 +396,8 @@ export const previewMessages = {
     'exit 1 with "Data ingestion isn\'t available on your current Brevo plan."',
   INGESTION_HELP_WORKFLOW:
     'Workflow:\n' +
-    '  1. connectors      List the data sources you can connect\n' +
+    '  1. connectors      List the data sources you can connect (`connectors list`) and the\n' +
+    '                     settings one takes (`connectors get`)\n' +
     '  2. connect         Connect one (this creates an integration)\n' +
     "  3. streams         See what the integration can read, and each stream's fields\n" +
     '  4. targets         Pick the Brevo object to fill: `targets list`, then its attributes\n' +
@@ -402,6 +413,13 @@ export const previewMessages = {
     'command never prompts: it fails naming the option that is missing. Deleting then needs --force.',
 
   // Secrets, for `connect`, `integrations test` and `integrations update`.
+  INGESTION_HELP_CONNECTORS_GET:
+    "Prints the settings the connector's configuration takes, as `connect` would ask for them:\n" +
+    'each one with its type, whether it is required, its default or allowed values, and, for a\n' +
+    'secret, the environment variable that carries it. A setting that depends on a choice\n' +
+    '("Applies when") only matters once that choice is made. The example is the JSON shape\n' +
+    '`connect --secrets-stdin` reads; fill in the stand-in values.',
+
   INGESTION_HELP_SECRETS:
     'Secret fields (passwords, keys, tokens) are never taken from --field, which would put them\n' +
     'in your shell history. Give each one by:\n' +

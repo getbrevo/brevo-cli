@@ -18,7 +18,7 @@
 import type { SubcommandGroupDefinition } from '../lib/command-registry';
 import { messages } from '../lang/en';
 import { connectCommand } from './ingestion/connect';
-import { listConnectorsCommand } from './ingestion/connectors';
+import { getConnectorCommand, listConnectorsCommand } from './ingestion/connectors';
 import { assignableAttributesCommand, celConfigCommand, celValidateCommand } from './ingestion/cel';
 import { testIntegrationCommand, updateIntegrationCommand } from './ingestion/integration-update';
 import {
@@ -138,13 +138,6 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
   ],
   commands: [
     {
-      name: 'connectors',
-      description: 'List the connectors available for data ingestion',
-      examples: ['brevo ingestion connectors', 'brevo ingestion connectors --json'],
-      options: [JSON_OPTION],
-      handler: (opts) => listConnectorsCommand({ json: Boolean(opts.json) }),
-    },
-    {
       name: 'connect',
       description: 'Connect a data source: test its configuration, then create the integration',
       notes: [messages.INGESTION_HELP_CONNECT, messages.INGESTION_HELP_SECRETS],
@@ -204,6 +197,40 @@ export const ingestionCommandGroup: SubcommandGroupDefinition = {
     },
   ],
   groups: [
+    {
+      name: 'connectors',
+      description: 'See the data sources you can connect and the settings each one takes',
+      commands: [
+        {
+          name: 'list',
+          description: 'List the connectors available for data ingestion',
+          examples: ['brevo ingestion connectors list', 'brevo ingestion connectors list --json'],
+          options: [JSON_OPTION],
+          handler: (opts) => listConnectorsCommand({ json: Boolean(opts.json) }),
+        },
+        {
+          name: 'get',
+          description: "Show the settings a connector's configuration takes",
+          notes: [messages.INGESTION_HELP_CONNECTORS_GET],
+          examples: [
+            'brevo ingestion connectors get --connector <connector-id>',
+            'brevo ingestion connectors get --connector <connector-id> --json',
+          ],
+          options: [
+            {
+              flags: '--connector <id>',
+              description: 'Connector ID (see `connectors list`)',
+            },
+            JSON_OPTION,
+          ],
+          handler: (opts) =>
+            getConnectorCommand({
+              connector: str(opts.connector),
+              json: Boolean(opts.json),
+            }),
+        },
+      ],
+    },
     {
       name: 'integrations',
       description: 'Manage your data ingestion integrations',
