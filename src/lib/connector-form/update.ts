@@ -1,4 +1,10 @@
-import { buildConfiguration, REQUIRED_MESSAGE, rootNodes, selectedBranch } from './configuration';
+import {
+  buildConfiguration,
+  REQUIRED_MESSAGE,
+  rootNodes,
+  secretPaths,
+  selectedBranch,
+} from './configuration';
 import type { Answers, FieldError, FormModel, FormNode } from './types';
 
 type Obj = Record<string, unknown>;
@@ -25,10 +31,10 @@ function startsWith(path: string[], prefix: string[]): boolean {
  * Apply a partial change to a connector configuration that already exists.
  *
  * Only what was supplied changes. Everything else is carried over exactly as it is, which
- * matters for two reasons: the server returns secrets masked, and sending the mask back is
- * how a secret is kept, so an untouched secret must not be re-validated, defaulted or
- * dropped; and a configuration may hold keys this form does not know, which are not ours to
- * delete.
+ * matters for two reasons: the server returns secrets as something other than their value, so
+ * an untouched secret must not be re-validated or defaulted (leaving it out of a save is
+ * {@link omitUntouchedSecrets}'s job, after the connection test); and a configuration may hold
+ * keys this form does not know, which are not ours to delete.
  *
  * The supplied values are validated and normalised by `buildConfiguration`, so a bad type or
  * a misspelt field is reported by name. Its "is required" errors are dropped, since a
@@ -154,6 +160,40 @@ function mergeNodes(
         break;
       }
     }
+  }
+  return out;
+}
+
+function hasPath(value: unknown, path: string[]): boolean {
+  let cursor = value;
+  for (const key of path) {
+    if (!isObj(cursor) || !Object.prototype.hasOwnProperty.call(cursor, key)) return false;
+    cursor = cursor[key];
+  }
+  return true;
+}
+
+function deletePath(value: Obj, path: string[]): void {
+  let cursor: unknown = value;
+  for (const key of path.slice(0, -1)) {
+    if (!isObj(cursor) || !Object.prototype.hasOwnProperty.call(cursor, key)) return;
+    cursor = cursor[key];
+  }
+  const last = path[path.length - 1];
+  if (isObj(cursor) && last !== undefined) delete cursor[last];
+}
+
+/**
+ * The configuration to save: `configuration` without the secrets the change did not supply.
+ *
+ * What the server returns for a secret is not the secret, and a save that sends it back may
+ * store it as the new value. A secret the change leaves alone is therefore left out of the
+ * payload altogether, and one the change supplies is kept. Nothing is modified in place.
+ */
+export function omitUntouchedSecrets(model: FormModel, configuration: Obj, supplied: Answers): Obj {
+  const out = structuredClone(configuration);
+  for (const path of secretPaths(model)) {
+    if (!hasPath(supplied, path)) deletePath(out, path);
   }
   return out;
 }

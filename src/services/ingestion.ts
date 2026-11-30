@@ -169,7 +169,8 @@ export function createIngestionService(client: ApiClient) {
 
     /**
      * Replace an integration's name and configuration. The whole configuration is sent, not a
-     * patch; a secret left as the mask the server returned keeps its stored value. The API
+     * patch. A secret the caller does not mean to change must be left out of it: the value the
+     * server returns for a secret is not the secret, and sending it back can overwrite it. The API
      * answers nothing on success.
      */
     async updateIntegration(

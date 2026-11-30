@@ -10,7 +10,7 @@ export {
   selectedBranch,
 } from './configuration';
 export type { BuildResult } from './configuration';
-export { mergeConfiguration } from './update';
+export { mergeConfiguration, omitUntouchedSecrets } from './update';
 export type { MergeResult } from './update';
 export { coerceInput, normalizeDateTime, validateValue } from './value';
 export type { CoerceResult } from './value';

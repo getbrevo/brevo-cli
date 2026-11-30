@@ -96,14 +96,19 @@ describe('ingestion/integration-update', () => {
       expect(svc.updateIntegration).not.toHaveBeenCalled();
     });
 
-    it('renames an integration, leaving its configuration as it is', async () => {
+    // What the server returns for a secret is not the secret: a save that sends it back can
+    // store it as the new value. The test call accepts it; the save must not carry it.
+    const { password: _returned, ...WITHOUT_PASSWORD } = INTEGRATION.configuration;
+
+    it('renames an integration, leaving its configuration and its secret as they are', async () => {
       await updateIntegrationCommand({ integration: 'int-1', name: ' Shop DB ', json: true });
 
-      expect(svc.updateIntegration).toHaveBeenCalledWith(
+      expect(svc.testIntegrationUpdate).toHaveBeenCalledWith(
         'int-1',
         'Shop DB',
         INTEGRATION.configuration,
       );
+      expect(svc.updateIntegration).toHaveBeenCalledWith('int-1', 'Shop DB', WITHOUT_PASSWORD);
       expect(JSON.parse(output())).toEqual({
         updated: true,
         integration_id: 'int-1',
@@ -112,16 +117,27 @@ describe('ingestion/integration-update', () => {
       });
     });
 
-    it('changes one field and keeps the masked secret and everything else', async () => {
+    it('changes one field, tests with the secret as returned, and saves without it', async () => {
       await updateIntegrationCommand({
         integration: 'int-1',
         field: ['host=new.example.com'],
         json: true,
       });
 
-      const expected = { ...INTEGRATION.configuration, host: 'new.example.com' };
-      expect(svc.testIntegrationUpdate).toHaveBeenCalledWith('int-1', 'Orders DB', expected);
-      expect(svc.updateIntegration).toHaveBeenCalledWith('int-1', 'Orders DB', expected);
+      const tested = { ...INTEGRATION.configuration, host: 'new.example.com' };
+      const saved = { ...WITHOUT_PASSWORD, host: 'new.example.com' };
+      expect(svc.testIntegrationUpdate).toHaveBeenCalledWith('int-1', 'Orders DB', tested);
+      expect(svc.updateIntegration).toHaveBeenCalledWith('int-1', 'Orders DB', saved);
+    });
+
+    it('saves a secret the change supplies, and leaves out the ones it does not', async () => {
+      stdin = JSON.stringify({ password: 'a-new-password' });
+
+      await updateIntegrationCommand({ integration: 'int-1', secretsStdin: true, json: true });
+
+      const [, , saved] = svc.updateIntegration.mock.calls[0]!;
+      expect(saved).toEqual({ ...WITHOUT_PASSWORD, password: 'a-new-password' });
+      expect(JSON.stringify(saved)).not.toContain(MASK);
     });
 
     // A bad host or secret would break an integration that was working.

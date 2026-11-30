@@ -1,6 +1,6 @@
 import { messages } from '../../lang/en';
 import { withCommandHandler } from '../../lib/command-handler';
-import { buildForm, mergeConfiguration } from '../../lib/connector-form';
+import { buildForm, mergeConfiguration, omitUntouchedSecrets } from '../../lib/connector-form';
 import { cleanText } from '../../lib/connector-form/text';
 import { CliError } from '../../lib/errors';
 import { jsonOutput } from '../../lib/json-output';
@@ -18,9 +18,12 @@ import { orBusy, orNotFound, requireOption, step } from './shared';
  * `--secrets-stdin`, the `BREVO_INGESTION_FIELD_*` variables). Nothing is prompted for; a
  * change is what was given.
  *
- * The configuration the server returns has its secrets masked, and sending a mask back keeps
- * the stored secret. So an untouched secret is never asked for, never shown and never needs
- * to leave the server's own copy, and a secret changes only when a new value is supplied.
+ * What the server returns for a secret is not the secret. Its connection test accepts that
+ * value and uses the stored secret, but a save that sends it back can store it as the new
+ * one, and the integration stops connecting. So the test is sent the configuration as returned,
+ * and the save is sent it without the secrets the change leaves alone: an untouched secret is
+ * never asked for, never shown, and never leaves the server's own copy, and a secret changes
+ * only when a new value is supplied.
  */
 
 interface ChangeOptions {
@@ -39,6 +42,8 @@ interface Proposal {
   name: string;
   /** The current configuration with the change applied. May hold masked secrets. */
   configuration: IngestionConfiguration;
+  /** `configuration` without the secrets the change leaves alone: what a save sends. */
+  saved: IngestionConfiguration;
   /** Names of what the change touches, never their values. */
   changed: string[];
 }
@@ -94,7 +99,8 @@ async function propose(options: ChangeOptions): Promise<Proposal> {
     ...(newName && newName !== integration.name ? ['name'] : []),
     ...leafPaths(supplied),
   ];
-  return { integration, name: newName || integration.name, configuration, changed };
+  const saved = omitUntouchedSecrets(model, configuration, supplied);
+  return { integration, name: newName || integration.name, configuration, saved, changed };
 }
 
 /** Run the connection check on a proposal, and stop with the connector's own message if it fails. */
@@ -167,7 +173,7 @@ export const updateIntegrationCommand = withCommandHandler(
         orBusy(
           () =>
             step(messages.INGESTION_UPDATING, options.json, () =>
-              ingestionService.updateIntegration(id, proposal.name, proposal.configuration),
+              ingestionService.updateIntegration(id, proposal.name, proposal.saved),
             ),
           () => messages.INGESTION_UPDATE_BUSY,
         ),

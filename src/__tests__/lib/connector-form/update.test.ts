@@ -1,5 +1,5 @@
-import { buildForm, mergeConfiguration } from '../../../lib/connector-form';
-import { databaseSpec } from './fixtures';
+import { buildForm, mergeConfiguration, omitUntouchedSecrets } from '../../../lib/connector-form';
+import { databaseSpec, fileSpec } from './fixtures';
 
 const db = buildForm(databaseSpec);
 
@@ -184,5 +184,83 @@ describe('connector-form: mergeConfiguration', () => {
 
       expect(errors.map((error) => error.path)).toEqual([['ssl_mode', 'mode']]);
     });
+  });
+});
+
+describe('connector-form: omitUntouchedSecrets', () => {
+  const withSecrets = {
+    ...current,
+    ssl_mode: { mode: 'verify-full', ca_certificate: MASK, client_key_password: MASK },
+    tunnel_method: {
+      tunnel_method: 'SSH_KEY_AUTH',
+      tunnel_host: 'jump.example.com',
+      ssh_key: MASK,
+    },
+  };
+
+  it('removes every secret the change did not supply, at any depth', () => {
+    const out = omitUntouchedSecrets(db, withSecrets, {});
+
+    expect(out).not.toHaveProperty('password');
+    expect(out.ssl_mode).toEqual({ mode: 'verify-full' });
+    expect(out.tunnel_method).toEqual({
+      tunnel_method: 'SSH_KEY_AUTH',
+      tunnel_host: 'jump.example.com',
+    });
+  });
+
+  it('leaves everything that is not a secret, including keys the form does not know', () => {
+    const out = omitUntouchedSecrets(db, withSecrets, {});
+
+    expect(out).toMatchObject({
+      host: 'old.example.com',
+      port: 5433,
+      jdbc_url_params: 'a=b',
+      added_by_the_platform: 'keep me',
+    });
+  });
+
+  it('keeps a secret the change supplies, and removes only the others', () => {
+    const merged = { ...withSecrets, password: 'a-new-password' };
+    const out = omitUntouchedSecrets(db, merged, { password: 'a-new-password' });
+
+    expect(out.password).toBe('a-new-password');
+    expect(out.ssl_mode).toEqual({ mode: 'verify-full' });
+  });
+
+  it('keeps a nested secret that was supplied', () => {
+    const merged = {
+      ...withSecrets,
+      tunnel_method: { ...withSecrets.tunnel_method, ssh_key: 'KEY' },
+    };
+    const out = omitUntouchedSecrets(db, merged, { tunnel_method: { ssh_key: 'KEY' } });
+
+    expect((out.tunnel_method as Record<string, unknown>).ssh_key).toBe('KEY');
+    expect(out).not.toHaveProperty('password');
+  });
+
+  it('does not change what it was given', () => {
+    const copy = structuredClone(withSecrets);
+    omitUntouchedSecrets(db, withSecrets, {});
+
+    expect(withSecrets).toEqual(copy);
+  });
+
+  it('copes with a secret that is not in the configuration at all', () => {
+    const { password: _password, ...without } = current;
+
+    expect(() => omitUntouchedSecrets(db, without, {})).not.toThrow();
+  });
+
+  it('goes by what the spec marks secret, not by what a name sounds like', () => {
+    const file = buildForm(fileSpec);
+    const out = omitUntouchedSecrets(
+      file,
+      { host: 'h', user: 'u', api_token: MASK, password_policy_url: 'https://example.com/policy' },
+      {},
+    );
+
+    expect(out).not.toHaveProperty('api_token');
+    expect(out.password_policy_url).toBe('https://example.com/policy');
   });
 });
