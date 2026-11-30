@@ -775,8 +775,8 @@ export interface IngestionStream {
   name: string;
   namespace?: string;
   description?: string;
-  /** Field name to field definition. Verbatim: the CEL form of a mapping is built from it. */
-  fields: Record<string, unknown>;
+  /** `schema.fields` maps a field name to its definition. Verbatim: the CEL form of a mapping is built from it. */
+  schema?: { fields?: Record<string, unknown> };
 }
 
 export interface IngestionStreamsResponse {

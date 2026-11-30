@@ -83,6 +83,12 @@ function text(value: unknown): string {
   return typeof value === 'string' ? cleanText(value) : '';
 }
 
+/** A variable's type: the API serves it as `{ ref: 'int' }`, a bare string is taken as it is. */
+function typeLabel(type: unknown): string {
+  if (type !== null && typeof type === 'object') return text((type as { ref?: unknown }).ref);
+  return text(type);
+}
+
 /** Names on as few lines as fit, indented, for a long list that is read rather than scanned. */
 function wrapList(items: string[], indent = 4, width = 76): string[] {
   const lines: string[] = [];
@@ -120,7 +126,7 @@ export const celConfigCommand = withCommandHandler(
       Record<string, unknown>[],
       (item: Record<string, unknown>) => string,
     ][] = [
-      ['Variables', list('variables'), (v) => `${text(v.name)}  ${color('90', text(v.type))}`],
+      ['Variables', list('variables'), (v) => `${text(v.name)}  ${color('90', typeLabel(v.type))}`],
       ['Functions', list('functions'), (f) => text(f.name) || text(f.id)],
       ['Operators', list('operators'), (o) => text(o.symbol) || text(o.id)],
     ];

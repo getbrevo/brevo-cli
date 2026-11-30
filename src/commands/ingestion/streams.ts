@@ -60,7 +60,7 @@ export const listStreamsCommand = withCommandHandler(
       if (stream.description) {
         process.stdout.write(`    ${color('90', cleanText(stream.description))}\n`);
       }
-      for (const [name, definition] of Object.entries(stream.fields ?? {})) {
+      for (const [name, definition] of Object.entries(stream.schema?.fields ?? {})) {
         const type = fieldType(definition);
         process.stdout.write(`    ${cleanText(name)}${type ? `  ${color('90', type)}` : ''}\n`);
       }

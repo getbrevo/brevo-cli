@@ -62,6 +62,7 @@ export const previewMessages = {
   INGESTION_LIST_TOTAL: (count: number): string => `${count} integration${count === 1 ? '' : 's'}`,
   INGESTION_GET_HEADER: 'Integration',
   INGESTION_GET_FETCHING: 'Fetching the integration...',
+  INGESTION_GET_FETCHING_SPEC: 'Loading the connector configuration...',
   INGESTION_GET_PROMPT: 'Which integration?',
   INGESTION_GET_ID_REQUIRED:
     '--integration is required when there is no terminal to ask in.\n\n' +

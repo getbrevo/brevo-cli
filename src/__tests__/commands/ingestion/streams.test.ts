@@ -17,9 +17,11 @@ const RESPONSE = {
       name: 'customers',
       namespace: 'public',
       description: 'Customer table',
-      fields: {
-        customer_id: { type: 'integer', description: 'Unique ID' },
-        email: { type: 'string', format: 'email' },
+      schema: {
+        fields: {
+          customer_id: { kind: 'datatype', type: 'integer' },
+          email: { kind: 'datatype', type: 'string' },
+        },
       },
     },
   ],
@@ -97,7 +99,10 @@ describe('ingestion/streams', () => {
     svc.listStreams.mockResolvedValue({
       succeeded: true,
       streams: [
-        { name: 'evil\u001b[31mred', fields: { 'f\u001b]0;title\u0007x': { type: 'string' } } },
+        {
+          name: 'evil\u001b[31mred',
+          schema: { fields: { 'f\u001b]0;title\u0007x': { type: 'string' } } },
+        },
       ],
     });
 

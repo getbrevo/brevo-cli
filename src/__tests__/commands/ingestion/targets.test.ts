@@ -158,6 +158,22 @@ describe('ingestion/targets', () => {
       expect(JSON.parse(output())).toEqual({ association_definitions: ASSOCIATIONS });
     });
 
+    it('names the related object when the API gives it no label', async () => {
+      svc.listTargetAssociations.mockResolvedValue([
+        {
+          to_object: { domain: 'objects', type: 'company' },
+          singular_label: '',
+          identifiers: [],
+          cardinality: 'n-1',
+        },
+      ]);
+
+      await listTargetAssociationsCommand({ target: 'contacts.contact' });
+
+      // The related object stands where the label would, not after a blank one.
+      expect(output()).toMatch(/^ {2}\S*objects\.company\S*$/m);
+    });
+
     it('says so when there are none', async () => {
       svc.listTargetAssociations.mockResolvedValue([]);
 

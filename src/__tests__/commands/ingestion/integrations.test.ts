@@ -152,6 +152,20 @@ describe('ingestion/integrations', () => {
       expect(svc.listIntegrations).not.toHaveBeenCalled();
     });
 
+    it('words its two fetches differently, so a log does not repeat one line', async () => {
+      const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        await getIntegrationCommand({ integration: 'int-001' });
+
+        const lines = stderrSpy.mock.calls.map((call) => String(call[0]).trim());
+        expect(lines).toContain('Fetching the integration...');
+        expect(lines).toContain('Loading the connector configuration...');
+        expect(lines.filter((line) => line === 'Fetching the integration...')).toHaveLength(1);
+      } finally {
+        stderrSpy.mockRestore();
+      }
+    });
+
     it('offers a picker in a terminal', async () => {
       setTTY(true);
       (inquirerPrompter.select as jest.Mock).mockResolvedValue('int-001');

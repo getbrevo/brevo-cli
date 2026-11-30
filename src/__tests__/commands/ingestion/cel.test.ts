@@ -58,7 +58,7 @@ describe('ingestion/cel', () => {
 
   describe('cel config', () => {
     const CONFIG = {
-      variables: [{ name: 'email', type: 'string' }],
+      variables: [{ name: 'email', type: { ref: 'string' } }],
       functions: [
         { id: 'size', name: 'size' },
         { id: 'int', name: 'int' },
@@ -88,6 +88,17 @@ describe('ingestion/cel', () => {
       await celConfigCommand({ fieldsStdin: true, json: true });
 
       expect(svc.getCelConfig).toHaveBeenCalledWith({ a: { type: 'integer' } });
+    });
+
+    it('still shows a variable whose type is a bare string', async () => {
+      svc.getCelConfig.mockResolvedValue({
+        ...CONFIG,
+        variables: [{ name: 'age', type: 'int' }],
+      } as never);
+
+      await celConfigCommand({ fieldsFile: 'fields.json' });
+
+      expect(output()).toMatch(/age\s+int/);
     });
 
     it('lists variables with their types, and the functions and operators by name', async () => {

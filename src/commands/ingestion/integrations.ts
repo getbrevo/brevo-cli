@@ -98,7 +98,7 @@ export const getIntegrationCommand = withCommandHandler(
 
     // The connector's own spec says which fields are secret. Without it nothing can be
     // shown safely, so a failure here fails the command rather than printing unmasked data.
-    const spec = await step(messages.INGESTION_GET_FETCHING, options.json, () =>
+    const spec = await step(messages.INGESTION_GET_FETCHING_SPEC, options.json, () =>
       ingestionService.getConnectorSpec(integration.connector_id),
     );
     const configuration = redactConfiguration(buildForm(spec), integration.configuration ?? {}, {

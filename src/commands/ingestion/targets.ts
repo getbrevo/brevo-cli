@@ -125,8 +125,9 @@ export const listTargetAssociationsCommand = withCommandHandler(
     process.stdout.write(`  ${color('90', RULE)}\n\n`);
     for (const association of associations) {
       const to = `${cleanText(association.to_object?.domain)}.${cleanText(association.to_object?.type)}`;
+      const label = cleanText(association.singular_label);
       process.stdout.write(
-        `  ${color('1', cleanText(association.singular_label))}  ${color('90', `(${to})`)}\n`,
+        label ? `  ${color('1', label)}  ${color('90', `(${to})`)}\n` : `  ${color('1', to)}\n`,
       );
       process.stdout.write(`    Cardinality: ${cleanText(association.cardinality)}\n`);
       for (const identifier of association.identifiers ?? []) {
