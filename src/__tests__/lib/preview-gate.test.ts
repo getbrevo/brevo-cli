@@ -52,7 +52,11 @@ function buildTree(previewBuild: boolean): Tree {
       .description('Brevo Developer CLI — create, manage, and test OAuth integrations')
       .version('0.0.0-test')
       .configureHelp({ formatHelp: createHelpFormatter(program) });
-    registerAll(program, defs.topLevelCommands, [defs.appCommandGroup, defs.skillCommandGroup]);
+    registerAll(program, defs.topLevelCommands, [
+      defs.appCommandGroup,
+      defs.skillCommandGroup,
+      ...defs.gatedCommandGroups,
+    ]);
 
     tree = {
       program,
@@ -83,6 +87,27 @@ function loadMessages(previewBuild: boolean): Record<string, unknown> {
   jest.isolateModules(() => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     loaded = require('../../lang/en').messages;
+  });
+  globalThis.__BREVO_PREVIEW__ = original;
+  return loaded!;
+}
+
+/**
+ * Load `CLI` and `ENDPOINTS` as a given build state would produce them — the two other
+ * object literals esbuild cannot prune, so each has its own gated module.
+ */
+function loadConstants(previewBuild: boolean): {
+  CLI: Record<string, unknown>;
+  ENDPOINTS: Record<string, unknown>;
+} {
+  const original = globalThis.__BREVO_PREVIEW__;
+  globalThis.__BREVO_PREVIEW__ = previewBuild;
+
+  let loaded: { CLI: Record<string, unknown>; ENDPOINTS: Record<string, unknown> } | undefined;
+  jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { CLI, ENDPOINTS } = require('../../lib/constants');
+    loaded = { CLI, ENDPOINTS };
   });
   globalThis.__BREVO_PREVIEW__ = original;
   return loaded!;
@@ -135,16 +160,126 @@ const APP_COMMANDS = [
 ];
 
 describe('the pre-GA gate, end to end', () => {
-  // The invariant that replaces every "is it hidden in a public build?" assertion this
-  // file used to carry. With `FEATURE_STAGE` all-GA, the two artifacts must be the same
-  // surface — so re-gating a shipped feature fails here regardless of *how* it was
-  // re-gated, which a per-command list could never promise.
-  describe('with nothing gated, both builds are the same surface', () => {
-    it('renders identical root and `app` help screens', () => {
+  // `brevo ingestion` is the one gated feature. Everything else is GA, so the two
+  // artifacts must still be the same surface *apart from it* — re-gating a shipped
+  // feature fails here regardless of *how* it was re-gated, which a per-command list
+  // could never promise.
+  describe('ingestion is the only difference between the two builds', () => {
+    it('registers the `ingestion` group in a preview build only', () => {
+      const topLevel = (tree: Tree) => tree.program.commands.map((c) => c.name());
+      expect(topLevel(buildTree(true))).toContain('ingestion');
+      expect(topLevel(buildTree(false))).not.toContain('ingestion');
+    });
+
+    // Integrations are managed under their own noun, so that sources, syncs and the rest
+    // can sit beside them without an unqualified `list` or `get` meaning "integration".
+    it('puts the integration commands under `ingestion integrations`', () => {
+      const ingestion = buildTree(true).program.commands.find((c) => c.name() === 'ingestion');
+      const names = (cmd: { commands: readonly { name: () => string }[] } | undefined) =>
+        (cmd?.commands ?? []).map((c) => c.name());
+
+      expect(names(ingestion)).toEqual(expect.arrayContaining(['connectors', 'connect']));
+      expect(names(ingestion)).not.toContain('list');
+      expect(names(ingestion)).not.toContain('get');
+      const integrations = ingestion?.commands.find((c) => c.name() === 'integrations');
+      expect(names(integrations)).toEqual(['list', 'get', 'test', 'update', 'delete']);
+    });
+
+    // The whole surface, as the leaf commands a person can run. A command added or dropped
+    // without this list changing is a change nobody reviewed.
+    it('registers exactly the ingestion commands, in a preview build', () => {
+      type Node = { name: () => string; commands: readonly Node[] };
+      const leaves = (node: Node, prefix = ''): string[] =>
+        node.commands.flatMap((child) =>
+          child.commands.length > 0
+            ? leaves(child, `${prefix}${child.name()} `)
+            : [`${prefix}${child.name()}`],
+        );
+      const ingestion = buildTree(true).program.commands.find((c) => c.name() === 'ingestion');
+
+      expect(leaves(ingestion as Node).sort()).toEqual(
+        [
+          'cel config',
+          'cel validate',
+          'connect',
+          'connectors get',
+          'connectors list',
+          'integrations delete',
+          'integrations get',
+          'integrations list',
+          'integrations test',
+          'integrations update',
+          'sources cancel',
+          'sources create',
+          'sources delete',
+          'sources get',
+          'sources list',
+          'sources sync',
+          'sources update',
+          'streams',
+          'syncs errors',
+          'syncs get',
+          'syncs list',
+          'syncs traces',
+          'targets associations list',
+          'targets attributes assignable',
+          'targets attributes create',
+          'targets attributes list',
+          'targets list',
+        ].sort(),
+      );
+    });
+
+    // Not merely hidden: a hidden command still parses, so a script could reach it. A
+    // public build must answer exactly as it does for any name the CLI has never had.
+    it('leaves `ingestion` unknown to the parser of a public build', () => {
+      const published = buildTree(false);
+      expect(() => {
+        published.program.exitOverride().configureOutput({ writeErr: () => undefined });
+        published.program.parse(['node', 'brevo', 'ingestion'], { from: 'node' });
+      }).toThrow(/unknown command/);
+    });
+
+    it('does not name `ingestion` on either help screen of a public build', () => {
+      const published = buildTree(false);
+      expect(published.rootHelp).not.toMatch(/ingestion/i);
+      expect(published.appHelp).not.toMatch(/ingestion/i);
+    });
+
+    // The strings live in their own modules because esbuild cannot prune a property from
+    // an object literal. These assert the wiring; `scripts/build.mjs` asserts the bundle.
+    it('keeps ingestion strings out of a public build’s messages', () => {
+      expect(loadMessages(false).INGESTION_SPEC_MISSING).toBeUndefined();
+      expect(typeof loadMessages(true).INGESTION_SPEC_MISSING).toBe('function');
+    });
+
+    it('keeps the ingestion command name and endpoints out of a public build’s constants', () => {
+      const published = loadConstants(false);
+      expect(published.CLI.INGESTION).toBeUndefined();
+      expect(published.ENDPOINTS.INGESTION_ENABLED).toBeUndefined();
+      expect(published.ENDPOINTS.INGESTION_CONNECTORS).toBeUndefined();
+
+      const preview = loadConstants(true);
+      expect(preview.CLI.INGESTION).toBe('brevo ingestion');
+      expect(preview.ENDPOINTS.INGESTION_ENABLED).toBe('/v3/ingestion/enabled');
+    });
+  });
+
+  describe('every other surface is identical in both builds', () => {
+    it('renders identical root and `app` help screens, bar the preview-only ingestion section', () => {
       const published = buildTree(false);
       const preview = buildTree(true);
-      expect(published.rootHelp).toBe(preview.rootHelp);
+      const withoutIngestion = preview.rootHelp.replace(
+        /Ingestion commands \(preview\):\n(?: {2}.*\n)+\n/,
+        '',
+      );
+      expect(withoutIngestion).toBe(published.rootHelp);
       expect(published.appHelp).toBe(preview.appHelp);
+    });
+
+    it('lists `brevo ingestion` on the root help of a preview build only', () => {
+      expect(buildTree(true).rootHelp).toContain('brevo ingestion <command>');
+      expect(buildTree(false).rootHelp).not.toMatch(/ingestion/i);
     });
 
     it('registers the same `brevo app` subcommands', () => {

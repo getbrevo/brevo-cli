@@ -706,6 +706,97 @@ describe('api client', () => {
     });
   });
 
+  describe('the body of a failed call', () => {
+    // Some endpoints put the actionable part in the body, not the message: a validation
+    // failure lists its reasons under `details.errors`.
+    it('is kept on the ApiError, parsed, next to the message', async () => {
+      const body = {
+        error: 'validation_error',
+        message: 'source spec validation error',
+        details: { errors: [{ reason: 'source-spec-mapping-not-set' }] },
+      };
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 422,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify(body)),
+      });
+
+      await expect(client.post('/v3/example', {})).rejects.toMatchObject({
+        statusCode: 422,
+        message: expect.stringContaining('source spec validation error'),
+        body,
+      });
+    });
+  });
+
+  describe('client.getText', () => {
+    const CSV = 'timestamp,level,message\n2026-11-01T10:00:00Z,error,"bad, value"\n';
+
+    it('returns a successful body untouched, where get would wrap it as an object', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve(CSV),
+      });
+
+      const result = await client.getText('/v3/example/traces');
+
+      expect(result).toBe(CSV);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/v3/example/traces'),
+        expect.objectContaining({ method: 'GET' }),
+      );
+    });
+
+    it('does not reshape a body that happens to parse as JSON', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve('12345'),
+      });
+
+      expect(await client.getText('/v3/example/traces')).toBe('12345');
+    });
+
+    it('still raises an ApiError, read as JSON, when the call fails', async () => {
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 404,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify({ message: 'sync not found' })),
+      });
+
+      await expect(client.getText('/v3/example/traces')).rejects.toMatchObject({
+        statusCode: 404,
+        message: expect.stringContaining('sync not found'),
+      });
+    });
+
+    it('withholds the body of a sensitive call from the debug log', async () => {
+      process.env.BREVO_DEBUG = '1';
+      try {
+        mockFetch.mockResolvedValue({
+          ok: true,
+          status: 200,
+          headers: new Map(),
+          text: () => Promise.resolve(CSV),
+        });
+
+        await client.getText('/v3/example/traces', { sensitive: true });
+
+        const logged = stderrSpy.mock.calls.map((c) => String(c[0])).join('\n');
+        expect(logged).toContain('GET /v3/example/traces');
+        expect(logged).toContain('[body withheld');
+        expect(logged).not.toContain('bad, value');
+      } finally {
+        delete process.env.BREVO_DEBUG;
+      }
+    });
+  });
+
   // The request body is logged before the fetch, so a payload the server rejects
   // (or never answers) is visible next to the response line under --debug.
   describe('debug request/response logging', () => {
@@ -783,6 +874,43 @@ describe('api client', () => {
       expect(request).toContain('POST /v3/app-store/apps');
       expect(response).toContain('POST /v3/app-store/apps');
       expect(response).toContain('"id":"app-1"');
+    });
+
+    // A connector names its own secret fields (`private_key`, `credentials_json`, …), so
+    // the fixed key list in logger.ts cannot be trusted to catch them. A `sensitive` call
+    // withholds the bodies entirely instead.
+    it('withholds both bodies of a sensitive call, whatever the key names', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        text: () => Promise.resolve(JSON.stringify({ configuration: { private_key: 'echoed-1' } })),
+      });
+
+      await client.post(
+        '/v3/example',
+        { private_key: 'typed-1', host: 'db.example.com' },
+        {
+          sensitive: true,
+        },
+      );
+
+      const lines = debugLines().filter((l) => l.includes('[debug]'));
+      expect(lines).toHaveLength(2);
+      expect(lines.join('\n')).toContain('POST /v3/example');
+      expect(lines.join('\n')).toContain('[body withheld');
+      expect(lines.join('\n')).not.toContain('typed-1');
+      expect(lines.join('\n')).not.toContain('echoed-1');
+      expect(lines.join('\n')).not.toContain('db.example.com');
+    });
+
+    it('still logs the bodies of a call that is not marked sensitive', async () => {
+      mockFetch.mockResolvedValue(okResponse);
+
+      await client.put('/v3/example', { host: 'db.example.com' });
+
+      const line = debugLines().find((l) => l.includes('[debug] request'));
+      expect(line).toContain('db.example.com');
     });
 
     it('redacts sensitive keys in the response body', async () => {

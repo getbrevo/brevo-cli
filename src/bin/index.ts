@@ -24,6 +24,7 @@ import {
   skillCommandGroup,
   skillCliCommandGroup,
   functionCommandGroup,
+  gatedCommandGroups,
 } from '../commands/definitions';
 import {
   formatBlockedBanner,
@@ -117,6 +118,7 @@ const commandGroups: SubcommandGroupDefinition[] = [
   skillCommandGroup,
   skillCliCommandGroup,
   functionCommandGroup,
+  ...gatedCommandGroups,
 ];
 registerAll(program, topLevelCommands, commandGroups);
 

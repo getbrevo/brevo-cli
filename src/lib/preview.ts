@@ -1,12 +1,17 @@
 /**
- * The pre-GA gate (BEX-405) — **currently holding nothing back.**
+ * The pre-GA gate (BEX-405) — **currently holding back `brevo ingestion`.**
  *
- * Every row in `FEATURE_STAGE` is `'ga'`. Public app distribution and the review
- * lifecycle (`app submit` / `app status` / `app withdraw`) were the last two gated
- * features and shipped at public-apps GA; UI apps went GA before them (BEX-290). So
- * today this module is a no-op that every build folds away, kept deliberately rather
- * than deleted: it is the shape the next unreleased feature is meant to arrive in, and
- * re-deriving it from scratch is how the traps below get rediscovered the hard way.
+ * Every row in `FEATURE_STAGE` is `'ga'` except `ingestion`. Public app distribution
+ * and the review lifecycle (`app submit` / `app status` / `app withdraw`) were the
+ * previous gated features and shipped at public-apps GA; UI apps went GA before them
+ * (BEX-290). Between features this module is a no-op that every build folds away, kept
+ * deliberately rather than deleted: it is the shape the next unreleased feature is
+ * meant to arrive in, and re-deriving it from scratch is how the traps below get
+ * rediscovered the hard way.
+ *
+ * `ingestion` is gated through the three modules the header below describes —
+ * `commands/preview-definitions.ts` (the `brevo ingestion` group),
+ * `lang/preview-messages.ts` and `lib/preview-constants.ts` — recreated for it.
  *
  * Tearing the machinery down is a CLOSED decision: do not. It was torn down once
  * (`4d4b986`) on the "both builds are identical" argument and had to be reverted —
@@ -70,12 +75,14 @@ export type PreviewFeature =
   /** The *UI app* choice in `app create`'s app-type prompt. GA at BEX-290. */
   | 'ui-app-type'
   /** `app create --distribution public`. GA at BEX-405. */
-  | 'public-distribution';
+  | 'public-distribution'
+  /** The `brevo ingestion` command group (data-ingestion pipelines). Not GA. */
+  | 'ingestion';
 
 export type FeatureStage = 'ga' | 'preview';
 
 /**
- * Readiness per feature. **All rows are `'ga'` — nothing is gated today.**
+ * Readiness per feature. **Every row is `'ga'` except `ingestion`.**
  *
  * Flipping a row to `'preview'` is the first step of holding a feature back, not the
  * whole of it: see the header for the two traps (`preview-definitions.ts` and the
@@ -89,6 +96,7 @@ export const FEATURE_STAGE: Readonly<Record<PreviewFeature, FeatureStage>> = {
   'review-lifecycle': 'ga',
   'ui-app-type': 'ga',
   'public-distribution': 'ga',
+  ingestion: 'preview',
 } as const;
 
 /**

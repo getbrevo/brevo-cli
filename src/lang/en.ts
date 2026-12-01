@@ -4,6 +4,7 @@ import {
   BREVO_DEVELOPER_TERMS_URL,
   BREVO_OAUTH_SCOPES_DOCS_URL,
 } from '../lib/constants';
+import { previewMessages } from './preview-messages';
 
 /**
  * How a scaffold report describes what it just did, given the files it wrote and the
@@ -1373,11 +1374,12 @@ const coreMessages = {
   ABORTED: 'Aborted.',
 } as const;
 
-// Nothing is gated any more, so there is no second object to spread in. This stayed a
-// wrapper around `coreMessages` rather than collapsing into one export because that is
-// what every call site imports; the indirection is also where a future gated-strings
-// module would spread back in. See `lib/preview.ts` for why object literals need their
-// own module to be gatable at all — esbuild cannot prune a property from one.
+// ELIMINATION SITE — the raw global rather than `isFeatureAvailable`, so esbuild folds
+// the spread to `{}` and drops ./preview-messages entirely. `messages` is one object
+// literal, so a property can only be removed by removing the whole object it arrived in.
+// The `as typeof previewMessages` cast keeps every call site type-safe in both builds;
+// see that module for why the lie is safe.
 export const messages = {
   ...coreMessages,
+  ...(__BREVO_PREVIEW__ ? previewMessages : ({} as typeof previewMessages)),
 };
