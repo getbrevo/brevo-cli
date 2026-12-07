@@ -7,6 +7,7 @@ import { installAuthGuard } from '../lib/auth-guard';
 import { installProactiveOauthRefresh, ensureFreshOauthToken } from '../lib/oauth-freshness';
 import { logError, logInfo, logWarn, logSuccess, logDebug } from '../lib/logger';
 import { EXIT_CODES } from '../lib/exit-codes';
+import { exitAfterFlush } from '../lib/flush-exit';
 import { CliError, AbortError, AuthExpiredError } from '../lib/errors';
 import { messages } from '../lang/en';
 import { readHiddenInput } from '../lib/hidden-input';
@@ -248,8 +249,9 @@ applyCliInfo()
     // with BREVO_NO_SKILL_AUTOREFRESH=1.
     await skillService.autoRefreshOutdated();
     // Force exit — Node's native fetch keeps TCP connections alive which can
-    // prevent the process from exiting when running against local servers.
-    process.exit(0);
+    // prevent the process from exiting when running against local servers. Not before
+    // the output has drained: a piped `--json` response is cut at the pipe's size otherwise.
+    await exitAfterFlush(0);
   })
   .catch(async (err) => {
     // A deliberate Ctrl-C is not a failure — exit immediately rather than making
@@ -271,5 +273,5 @@ applyCliInfo()
     // the upgrade may be the fix. The banner goes after the error so the error
     // stays the first thing the user reads, and the exit code is unchanged.
     await notifyUpdate(updateCheck, { name: pkg.name, version });
-    process.exit(exitCode);
+    await exitAfterFlush(exitCode);
   });
