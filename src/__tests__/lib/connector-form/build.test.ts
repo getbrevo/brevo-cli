@@ -130,12 +130,7 @@ describe('connector-form: buildForm', () => {
     });
 
     it('takes the first non-null type of a type list', () => {
-      const start = field(
-        find(rootNodes(buildForm(databaseSpec)), 'start_date')
-          ? rootNodes(buildForm(databaseSpec))
-          : [],
-        'start_date',
-      );
+      const start = field(rootNodes(buildForm(databaseSpec)), 'start_date');
       expect(start.kind).toBe('string');
       expect(start.format).toBe('date-time');
     });
