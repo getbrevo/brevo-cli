@@ -693,3 +693,322 @@ export interface LinkFunctionToAppResponse {
   app_id: string;
   function_id: string;
 }
+
+// ── Data ingestion (public API under /v3/ingestion) ──
+// Shapes follow the admin API's OpenAPI contract, which the public gateway forwards
+// unchanged apart from the path (the organization segment is injected server-side).
+
+export interface IngestionConnector {
+  id: string;
+  app_id: number;
+  name: string;
+  docker_repository: string;
+  docker_image_tag: string;
+  documentation_url: string;
+}
+
+export interface IngestionConnectorListResponse {
+  connectors: IngestionConnector[];
+}
+
+/**
+ * A connector's configuration schema: JSON Schema (draft-07) carrying Airbyte extensions
+ * (`airbyte_secret`, `order`, `group`, `oneOf` + `const`, …). Deliberately loose here —
+ * interpreting it is the form engine's job, not the transport's.
+ */
+export type IngestionConnectorSpec = Record<string, unknown>;
+
+export interface IngestionConnectorSpecResponse {
+  specification: IngestionConnectorSpec;
+}
+
+/** A connector configuration as the user filled it in: keys are connector-defined. */
+export type IngestionConfiguration = Record<string, unknown>;
+
+export interface IngestionTestResult {
+  /** The OpenAPI contract says `succeeded` | `failed`. Kept a plain string so an unexpected value is surfaced, not coerced. */
+  status: string;
+  message?: string;
+  jobInfo?: {
+    id: string;
+    configType: string;
+    configId: string;
+    createdAt: number;
+    endedAt: number;
+    failureReason?: Record<string, unknown>;
+    logType: string;
+    logs: { events: unknown[]; logLines: unknown[] };
+    succeeded: boolean;
+  };
+}
+
+export interface IngestionIntegration {
+  id: string;
+  name: string;
+  workspace_id: string;
+  connector_id: string;
+  configuration: IngestionConfiguration;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface IngestionIntegrationListResponse {
+  integrations: IngestionIntegration[];
+  /** Empty or absent on the last page. */
+  next_page_token?: string;
+}
+
+export interface IngestionCreateIntegrationRequest {
+  connector_id: string;
+  name: string;
+  configuration: IngestionConfiguration;
+}
+
+export interface IngestionCreateIntegrationResponse {
+  integration_id: string;
+}
+
+// ── Data ingestion: streams, targets, sources and syncs ──
+
+/** A table or file pattern the integration can read, with its fields exactly as served. */
+export interface IngestionStream {
+  name: string;
+  namespace?: string;
+  description?: string;
+  /** `schema.fields` maps a field name to its definition. Verbatim: the CEL form of a mapping is built from it. */
+  schema?: { fields?: Record<string, unknown> };
+}
+
+export interface IngestionStreamsResponse {
+  succeeded: boolean;
+  streams?: IngestionStream[];
+  /** Set when the integration's data source could not be reached. */
+  error?: string;
+}
+
+/** A Brevo object a source can feed (contacts, companies, deals, …). `id` is `domain.type`. */
+export interface IngestionTargetObject {
+  id: string;
+  type: string;
+  domain: string;
+  singular_label: string;
+  plural_label: string;
+  is_system: boolean;
+  supports_custom_attributes: boolean;
+}
+
+export interface IngestionTargetObjectListResponse {
+  target_object_definitions: IngestionTargetObject[];
+}
+
+export interface IngestionTargetAttribute {
+  /** The ID a source mapping refers to (`attribute_id`). Not prefixed; case varies. */
+  key: string;
+  label: string;
+  /** `{ kind: 'brevo' | 'datatype', type, … }`: kept loose, it is printed or passed on, not interpreted. */
+  type: Record<string, unknown>;
+  is_system: boolean;
+}
+
+export interface IngestionTargetAttributes {
+  attribute_definitions: IngestionTargetAttribute[];
+  /** Each group needs at least one of its attributes mapped. */
+  required_attribute_definition_id_groups: { attribute_definition_ids: string[] }[];
+}
+
+export interface IngestionTargetAttributesResponse {
+  target_object_attribute_definitions: IngestionTargetAttributes;
+}
+
+export interface IngestionTargetObjectRef {
+  domain: string;
+  type: string;
+}
+
+export interface IngestionTargetAssociation {
+  to_object: IngestionTargetObjectRef;
+  singular_label: string;
+  /** What a source field can be matched against on the related object. */
+  identifiers: { id: string; label: string; type: Record<string, unknown> }[];
+  cardinality: string;
+}
+
+export interface IngestionTargetAssociationListResponse {
+  association_definitions: IngestionTargetAssociation[];
+}
+
+/** Sync job states, as the API names them. Kept a plain string so a new one is shown, not coerced. */
+export type IngestionSyncStatus = string;
+
+export interface IngestionSourceListItem {
+  id: string;
+  name: string;
+  latest_sync_job_created_at?: string;
+  latest_sync_job_status?: IngestionSyncStatus;
+  latest_sync_job_failure_reason?: string;
+  latest_sync_job_failure_type?: string;
+  target_object_type: string;
+  target_object_domain: string;
+  sync_frequency: string;
+  stream_fields_schema_snapshot?: Record<string, unknown>;
+  formula_fields_schema_snapshot?: Record<string, unknown>;
+}
+
+export interface IngestionSourceListResponse {
+  sources: IngestionSourceListItem[];
+}
+
+/** A source's specification, as sent on create. `mapping` is passed through, never modelled. */
+export type IngestionSourceSpec = Record<string, unknown>;
+
+export interface IngestionSource {
+  id: string;
+  organization_id: number;
+  integration_id: string;
+  specification: IngestionSourceSpec;
+  [key: string]: unknown;
+}
+
+export interface IngestionSyncStatistics {
+  processed_count?: number;
+  failed_count?: number;
+  created_count?: number;
+  updated_count?: number;
+  merged_count?: number;
+  deleted_count?: number;
+}
+
+export interface IngestionSyncError {
+  level: string;
+  failure_reason: string;
+  explanation?: string | null;
+  suggestions?: string[] | null;
+  enrichment_status?: string | null;
+}
+
+export interface IngestionSync {
+  /** Numeric, unlike every other ingestion ID. */
+  job_id: number;
+  start_time: string;
+  duration: string;
+  sync_type: string;
+  trigger_type: string;
+  status: IngestionSyncStatus;
+  statistics: IngestionSyncStatistics;
+  committed_statistics?: IngestionSyncStatistics;
+  error?: IngestionSyncError;
+}
+
+export interface IngestionSyncListResponse {
+  syncs: IngestionSync[];
+  /** Empty or absent on the last page. */
+  next_page_token?: string;
+}
+
+/**
+ * One failing record. `raw_fields`, `prepared_fields`, `attributes` and `error.value` are the
+ * customer's own data: they are never printed in the terminal view.
+ */
+export interface IngestionErrorSampleRecord {
+  batch_id: number;
+  record_id: string;
+  operation: string;
+  raw_fields: Record<string, unknown> | null;
+  prepared_fields?: Record<string, unknown> | null;
+  attributes?: Record<string, unknown> | null;
+  error: { type: string; message?: string; attribute?: string; value?: unknown; keys?: unknown[] };
+}
+
+export interface IngestionErrorSampleItem {
+  error_type: string;
+  field_name: string | null;
+  affected_count: number;
+  sample_records: IngestionErrorSampleRecord[];
+}
+
+export interface IngestionErrorSamplesResponse {
+  items: IngestionErrorSampleItem[];
+}
+
+// ── Data ingestion: CEL formulas ──
+// Shapes follow the service's code, not its OpenAPI file, which still describes the older
+// `{ formulas: { name: { expression } } }` request and a `formulas` / `error` response.
+
+/** A field's data type as the CEL endpoints take it: `{ type: 'string' }`, with `items`, `fields`, … */
+export type IngestionFieldSpec = Record<string, unknown> | null;
+
+/** Field name to data type. The `fields` of a stream, converted, is the usual source. */
+export type IngestionFieldMap = Record<string, IngestionFieldSpec>;
+
+/** Field name to CEL expression. Plain strings: an expression is not wrapped in an object. */
+export type IngestionFormulaMap = Record<string, string>;
+
+/** The CEL editor's operators, functions, variables, types and features, as served. */
+export interface IngestionCelConfig {
+  operators?: Record<string, unknown>[];
+  functions?: Record<string, unknown>[];
+  variables?: Record<string, unknown>[];
+  types?: Record<string, unknown>[];
+  features?: Record<string, unknown>[];
+}
+
+export interface IngestionFormulaLocation {
+  start_line: number;
+  start_column: number;
+  stop_line: number;
+  stop_column: number;
+}
+
+/** One problem with a formula. Only `type` is certain; the rest depends on it. */
+export interface IngestionFormulaError {
+  type: string;
+  parse?: {
+    message?: string;
+    errors?: { message?: string; location?: IngestionFormulaLocation }[];
+  };
+  check?: {
+    message?: string;
+    errors?: { message?: string; location?: IngestionFormulaLocation }[];
+  };
+  cycle?: { dependency?: { field_name?: string }; fields?: string[] };
+  unsupported_type?: Record<string, unknown>;
+}
+
+export interface IngestionFormulaResult {
+  is_valid: boolean;
+  depends_on?: string[] | null;
+  /** The type the formula produces, when it is valid. */
+  data_type?: Record<string, unknown> | null;
+  /** An entry can be `null`: the server drops an error it cannot classify but keeps its place. */
+  errors?: (IngestionFormulaError | null)[] | null;
+}
+
+export interface IngestionFormulaValidation {
+  results: Record<string, IngestionFormulaResult>;
+}
+
+export interface IngestionAssignableAttributesResponse {
+  /** Field name, computed fields included, to the attributes its type can fill. */
+  assignable_attributes: Record<string, IngestionTargetAttribute[]>;
+}
+
+// ── Data ingestion: creating and running sources, creating attributes ──
+
+/** What starting or cancelling a run answers: the status only, no job ID (the job does not exist yet). */
+export interface IngestionExecutionResponse {
+  execution_status: string;
+}
+
+export interface IngestionCreateSourceResponse {
+  source_id: string;
+}
+
+/** How a source is run: `sync` reads what changed; `refresh` resets the sync state and reads everything again. */
+export type IngestionSyncType = 'sync' | 'refresh';
+
+/** A Brevo attribute type: `{ type: 'text' | 'date' | …, options?: […] }`. Passed through, never modelled. */
+export type IngestionAttributeSpec = Record<string, unknown>;
+
+export interface IngestionCreateTargetAttributeResponse {
+  target_object_attribute_definition: IngestionTargetAttribute;
+}

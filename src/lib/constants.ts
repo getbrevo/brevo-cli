@@ -1,4 +1,5 @@
 import { CliError } from './errors';
+import { previewCli, previewEndpoints } from './preview-constants';
 
 // Track whether URL suffix parts were stripped for deferred warning (avoid side effects at import time)
 let strippedUrlSuffix: string | undefined;
@@ -185,9 +186,12 @@ const coreEndpoints = {
   OAUTH_TOKEN: '/oauth/token',
 } as const;
 
-// Kept as a wrapper around `coreEndpoints` — see the note on `CLI` below.
+// ELIMINATION SITE — see the note on `CLI` below; same reasoning, same shape. Raw global
+// rather than `isFeatureAvailable`, so esbuild folds the spread to `{}` and drops
+// ./preview-constants entirely. The cast keeps every call site type-safe in both builds.
 export const ENDPOINTS = {
   ...coreEndpoints,
+  ...(__BREVO_PREVIEW__ ? previewEndpoints : ({} as typeof previewEndpoints)),
 };
 
 /**
@@ -279,14 +283,15 @@ const coreCli = {
   SKILL_CHECK: 'brevo skill check',
 } as const;
 
-// Nothing is gated any more, so there is no second object to spread in. Kept as a wrapper
-// around `coreCli` rather than collapsed into one export: `CLI` is what every call site
-// imports, and this is where a future gated-constants module would spread back in.
-// `lib/preview.ts` explains why such a module is needed at all — esbuild cannot prune a
-// property from an object literal, so gated `CLI.*` names shipped as readable strings in
-// the published binary until they were split out.
+// ELIMINATION SITE — the raw global rather than `isFeatureAvailable`, so esbuild folds
+// the spread to `{}` and drops ./preview-constants entirely. `CLI` is one object literal,
+// so a property can only be removed by removing the whole object it arrived in; gated
+// `CLI.*` names left inline are readable via `strings` on the published binary. The
+// `as typeof previewCli` cast keeps every call site type-safe in both builds; see that
+// module for why the lie is safe.
 export const CLI = {
   ...coreCli,
+  ...(__BREVO_PREVIEW__ ? previewCli : ({} as typeof previewCli)),
 };
 
 export const DEFAULT_APP_FOLDER = 'my-app';

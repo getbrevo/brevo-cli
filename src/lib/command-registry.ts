@@ -23,6 +23,8 @@ export interface CommandDefinition {
   arguments?: CommandArgument[];
   options?: CommandOption[];
   examples?: string[];
+  /** Paragraphs shown after the options and before the examples, as written. */
+  notes?: string[];
   /**
    * The capability an app must have for this command to apply — `review-lifecycle` for the
    * public-app review commands, `account-install` for install/uninstall. See
@@ -63,6 +65,8 @@ export interface SubcommandGroupDefinition {
   /** Alternative names that resolve to the same group (e.g. `fn` for `function`). */
   aliases?: string[];
   description: string;
+  /** Paragraphs shown after the subcommand list, as written. */
+  notes?: string[];
   /**
    * Keep the whole group out of `brevo --help` while leaving it registered and callable,
    * for a group kept only as an alias of a documented one (`skill:cli`). Same split as
@@ -90,6 +94,14 @@ export interface SubcommandGroupDefinition {
 export function previewFeatureOf(def: CommandDefinition): PreviewFeature | undefined {
   if (!def.requires) return undefined;
   return def.requires in FEATURE_STAGE ? (def.requires as PreviewFeature) : undefined;
+}
+
+/** Free-text help after a command's own: its notes, then its examples. */
+function addHelpBlocks(cmd: Command, notes: string[] = [], examples: string[] = []): void {
+  if (notes.length) cmd.addHelpText('after', '\n' + notes.join('\n\n'));
+  if (examples.length) {
+    cmd.addHelpText('after', '\nExamples:\n' + examples.map((e) => `  $ ${e}`).join('\n') + '\n');
+  }
 }
 
 /**
@@ -133,12 +145,7 @@ function registerCommand(parent: Command, def: CommandDefinition): void {
     }
   }
 
-  if (def.examples?.length) {
-    cmd.addHelpText(
-      'after',
-      '\nExamples:\n' + def.examples.map((e) => `  $ ${e}`).join('\n') + '\n',
-    );
-  }
+  addHelpBlocks(cmd, def.notes, def.examples);
 
   cmd.action((...actionArgs) => {
     // Re-checked here rather than reusing `hidden` above: that was computed at
@@ -199,6 +206,7 @@ function registerSubcommandGroup(parent: Command, group: SubcommandGroupDefiniti
   const groupCmd = parent
     .command(group.name, { hidden: group.hidden === true })
     .description(group.description);
+  addHelpBlocks(groupCmd, group.notes);
   if (group.aliases) {
     for (const alias of group.aliases) {
       groupCmd.alias(alias);

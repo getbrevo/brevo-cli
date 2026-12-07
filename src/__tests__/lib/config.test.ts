@@ -23,6 +23,9 @@ import {
   migrateProjectConfigKeys,
   hasLocalApp,
   findEnclosingProjectDir,
+  getEntitlementCheckedAt,
+  saveEntitlement,
+  clearEntitlement,
 } from '../../lib/config';
 
 function writeRawCredentials(data: object): void {
@@ -274,6 +277,66 @@ describe('config', () => {
       expect(getAppCredentials('1')).toBeUndefined();
       expect(getAppCredentials('2')).toBeUndefined();
       expect(getAppNames()).toEqual({});
+    });
+  });
+
+  describe('entitlement cache', () => {
+    it('has nothing remembered initially', () => {
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBeUndefined();
+    });
+
+    it('remembers a positive answer for the organization it was asked for', () => {
+      saveEntitlement('feature-a', 'org-1', 1_000);
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBe(1_000);
+    });
+
+    // A login as someone else must not inherit the previous account's "yes".
+    it('does not answer for a different organization', () => {
+      saveEntitlement('feature-a', 'org-1', 1_000);
+      expect(getEntitlementCheckedAt('feature-a', 'org-2')).toBeUndefined();
+    });
+
+    it('keeps features independent', () => {
+      saveEntitlement('feature-a', 'org-1', 1_000);
+      saveEntitlement('feature-b', 'org-1', 2_000);
+      clearEntitlement('feature-a');
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBeUndefined();
+      expect(getEntitlementCheckedAt('feature-b', 'org-1')).toBe(2_000);
+    });
+
+    it('survives the credentials being rewritten by another command', () => {
+      saveEntitlement('feature-a', 'org-1', 1_000);
+      saveAppCredentials('app-1', { clientId: 'id', clientSecret: 'secret' });
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBe(1_000);
+    });
+
+    it('is dropped on logout', () => {
+      saveCredentials('xkeysib-test-key', {
+        email: 'test@example.com',
+        organizationId: 'org-1',
+        userId: 1,
+      });
+      saveEntitlement('feature-a', 'org-1', 1_000);
+      clearCredentials();
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBeUndefined();
+    });
+
+    it('ignores a malformed entry instead of trusting it', () => {
+      writeRawCredentials({
+        apps: {},
+        entitlements: {
+          'feature-a': { organizationId: 'org-1', checkedAt: 'yesterday' },
+          'feature-b': 'yes',
+          'feature-c': { organizationId: '', checkedAt: 5 },
+        },
+      });
+      expect(getEntitlementCheckedAt('feature-a', 'org-1')).toBeUndefined();
+      expect(getEntitlementCheckedAt('feature-b', 'org-1')).toBeUndefined();
+      expect(getEntitlementCheckedAt('feature-c', '')).toBeUndefined();
+    });
+
+    it('clearing an absent entry is a no-op', () => {
+      expect(() => clearEntitlement('feature-a')).not.toThrow();
     });
   });
 

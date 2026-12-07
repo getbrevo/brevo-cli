@@ -51,6 +51,15 @@ interface CachedAppName {
 // visible without forcing the user to run `app credentials`.
 const APP_NAME_CACHE_TTL_MS = 10 * 60 * 1000;
 
+// A positive answer to "may this organization use <feature>?", remembered so a command
+// does not pay a round trip to re-ask. Only ever a *yes*: a refusal is never stored, so an
+// account that upgrades is unblocked on its next run. Keyed by feature name, and carries
+// the organization it was asked for so a login as someone else cannot inherit it.
+interface CachedEntitlement {
+  organizationId: string;
+  checkedAt: number;
+}
+
 interface BrevoCredentials {
   auth?: AuthCred;
   accountEmail?: string;
@@ -58,6 +67,7 @@ interface BrevoCredentials {
   userId?: number;
   apps: Record<string, AppCredential>;
   appNames?: Record<string, CachedAppName>;
+  entitlements?: Record<string, CachedEntitlement>;
 }
 
 function sanitizeAppNames(value: unknown): Record<string, CachedAppName> | undefined {
@@ -78,6 +88,24 @@ function sanitizeAppNames(value: unknown): Record<string, CachedAppName> | undef
       ) {
         out[key] = { name: entry.name, savedAt: entry.savedAt };
       }
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeEntitlements(value: unknown): Record<string, CachedEntitlement> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const out: Record<string, CachedEntitlement> = {};
+  for (const [feature, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as Record<string, unknown>;
+    if (
+      typeof entry.organizationId === 'string' &&
+      entry.organizationId &&
+      typeof entry.checkedAt === 'number' &&
+      Number.isFinite(entry.checkedAt)
+    ) {
+      out[feature] = { organizationId: entry.organizationId, checkedAt: entry.checkedAt };
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -149,6 +177,7 @@ function readCredentials(): BrevoCredentials {
       userId: parsed.userId,
       apps: sanitizeApps(parsed.apps ?? {}),
       appNames: sanitizeAppNames(parsed.appNames),
+      entitlements: sanitizeEntitlements(parsed.entitlements),
     };
   } catch {
     return { apps: {} };
@@ -293,6 +322,7 @@ export function clearCredentials(): void {
   delete creds.accountEmail;
   delete creds.organizationId;
   delete creds.userId;
+  delete creds.entitlements;
   writeCredentials(creds);
 }
 
@@ -332,6 +362,7 @@ export function clearAppsCache(): void {
   const creds = readCredentials();
   creds.apps = {};
   delete creds.appNames;
+  delete creds.entitlements;
   writeCredentials(creds);
 }
 
@@ -394,6 +425,32 @@ export function deleteAppName(appId: string): void {
   if (!creds.appNames || !(appId in creds.appNames)) return;
   const { [appId]: _removed, ...rest } = creds.appNames;
   creds.appNames = Object.keys(rest).length > 0 ? rest : undefined;
+  writeCredentials(creds);
+}
+
+// When `organizationId` last had a positive answer for `feature`, or undefined if none is
+// remembered for that organization. Does not judge freshness — the caller owns the TTL,
+// because the right window depends on what a stale "yes" costs for that feature.
+export function getEntitlementCheckedAt(
+  feature: string,
+  organizationId: string,
+): number | undefined {
+  const entry = readCredentials().entitlements?.[feature];
+  return entry?.organizationId === organizationId ? entry.checkedAt : undefined;
+}
+
+export function saveEntitlement(feature: string, organizationId: string, checkedAt: number): void {
+  if (!feature || !organizationId) return;
+  const creds = readCredentials();
+  creds.entitlements = { ...creds.entitlements, [feature]: { organizationId, checkedAt } };
+  writeCredentials(creds);
+}
+
+export function clearEntitlement(feature: string): void {
+  const creds = readCredentials();
+  if (!creds.entitlements || !(feature in creds.entitlements)) return;
+  const { [feature]: _removed, ...rest } = creds.entitlements;
+  creds.entitlements = Object.keys(rest).length > 0 ? rest : undefined;
   writeCredentials(creds);
 }
 
