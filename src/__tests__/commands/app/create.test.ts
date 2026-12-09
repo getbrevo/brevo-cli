@@ -1984,8 +1984,8 @@ describe('app/create', () => {
       expect(choices.find((c) => c.value === 'iframeExtension')).toBeUndefined();
     });
 
-    // Iframe extensions are preview-gated (BEX-459) — the registry has no slot enabled
-    // for them and bo-be gates authoring per account, so a published build must not offer
+    // Iframe extensions are preview-gated (BEX-459) — bo-be gates authoring per account
+    // and the flag is off for most partners, so a published build must not offer
     // the choice at all. jest runs as a PREVIEW build (jest.setup.js), so this is the one
     // place that flips the global to prove the published build hides it. The prompt is
     // still asked, with Link alone: the user is told what they are getting, same as every
@@ -2026,6 +2026,22 @@ describe('app/create', () => {
       expect(entry.iframe_href).toBe('https://example.com/embed');
       expect(entry).not.toHaveProperty('redirect_link');
       expect(entry).not.toHaveProperty('link_target');
+    });
+
+    // The kit appends record context to a redirect_link only; an iframe page gets it from
+    // the embed token (UI kit BEX-709). So the box prints no example URL for an iframe
+    // entry even though the slot seeds a context, and the checklist points at the token.
+    it('prints no example context URL for an iframe entry, and points at the embed token', async () => {
+      answerPrompts({ integrationType: 'iframeExtension', url: 'https://example.com/embed' });
+
+      await createCommand(CLI_OPTIONS);
+
+      expect(collectedUiApp().surface_point_list[0].context?.length).toBeGreaterThan(0);
+      const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+      expect(output).not.toContain('https://example.com/embed?');
+      expect(output).not.toContain(messages.APP_CREATE_UI_BOX_EXAMPLE_URL_LABEL);
+      expect(output).toContain('Brevo puts no record context in the iframe URL');
+      expect(output).not.toMatch(/query param/i);
     });
 
     // ──────── Iframe permissions (BEX-498) ────────

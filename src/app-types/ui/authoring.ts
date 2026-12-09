@@ -1008,23 +1008,23 @@ function buildExampleContextUrl(redirectLink: string, context: readonly string[]
 /**
  * The example-URL lines for the created-app box, or none at all.
  *
- * Built from the FIRST placement that declares both a context and its own destination —
- * `redirect_link` or `iframe_href`, whichever the entry's type carries (the two live
- * on the same entry since BEX-426): entries can differ, but one example makes the point
- * without turning the box into a list. Nothing is printed when no placement declares a
- * context — the entry's plain destination line above already says everything there is to
- * say in that case. Context reaches an iframe's URL the same way it reaches a redirect:
- * as query parameters, appended by the kit's one URL builder.
+ * Built from the FIRST placement that declares both a context and a `redirect_link` (the
+ * two live on the same entry since BEX-426): entries can differ, but one example makes the
+ * point without turning the box into a list. Nothing is printed when no placement declares
+ * a context — the entry's plain destination line above already says everything there is
+ * to say in that case.
+ *
+ * Link entries only. The UI kit appends record context to a `redirect_link` and to
+ * nothing else: an iframe's `iframe_href` is loaded as authored, and its page gets the
+ * context from the embed bridge's signed token (UI kit BEX-709). An example URL with
+ * query parameters on an iframe entry would describe parameters that never arrive.
  */
 function renderExampleContextUrlLines(uiApp: UiApp): string[] {
   const withContext = uiApp.surface_point_list.find(
-    (entry) => entry.context?.length && (entry.redirect_link || entry.iframe_href),
+    (entry) => entry.context?.length && entry.redirect_link,
   );
   if (!withContext) return [];
-  const example = buildExampleContextUrl(
-    (withContext.redirect_link ?? withContext.iframe_href)!,
-    withContext.context ?? [],
-  );
+  const example = buildExampleContextUrl(withContext.redirect_link!, withContext.context ?? []);
   if (!example) return [];
   return [
     '',
@@ -1054,9 +1054,10 @@ export function renderCreatedUiApp(result: CreateAppResponse, appName: string, u
       (line, i) => `${i === 0 ? 'Placement:      ' : '                '}${line}`,
     ),
     ...(result.version ? [`App version:    ${result.version}`] : []),
-    // Record context reaches the partner's endpoint as query parameters and nothing
-    // else — no path templating — so show the exact URL shape rather than leaving
-    // them to discover it from a request log after the fact.
+    // A Link's record context reaches the partner's endpoint as query parameters and
+    // nothing else — no path templating — so show the exact URL shape rather than leaving
+    // them to discover it from a request log after the fact. (An iframe gets none in its
+    // URL; see renderExampleContextUrlLines.)
     ...renderExampleContextUrlLines(uiApp),
     '',
     messages.APP_CREATE_UI_BOX_LABEL_NOTE(uiApp.surface_point_list[0]?.label ?? '', appName),
