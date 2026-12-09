@@ -249,16 +249,16 @@ function assertCreateSucceeded(
   }
   if (r.exitCode === 0) return;
 
-  // The iframe choice exists but the registry has no slot enabled for it yet —
-  // the environment predates the iframe-extension registry flip. An environment
-  // state, not a CLI defect, so the step skips and names the fix.
+  // The iframe choice exists but the registry serves no slot for it — an environment
+  // whose registry has iframe slots disabled (staging and production have them enabled).
+  // An environment state, not a CLI defect, so the step skips and names the fix.
   const transcript = stripAnsi(r.stdout);
   if (
     integration === 'iframe' &&
     /(no available placements|None of the available placements)/i.test(transcript)
   ) {
     skip(
-      'the registry has no slot enabled for iframeExtension — apply the registry flip (app-store-bo-be specs/database.sql) in this environment first',
+      'the registry has no slot enabled for iframeExtension in this environment — enable an iframe slot in its extension-point registry first',
     );
   }
   throw new Error(`brevo app create exited ${r.exitCode}: ${firstLine(transcript)}`);
@@ -582,7 +582,7 @@ export const uiAppSuite: Suite = {
     ['Delete UI app', stepDeleteUiApp],
     // The iframe leg (iframe-extension launch): same lifecycle, second app, after the
     // first one's delete has freed the state slot. Skips — rather than fails — on a
-    // build without the Iframe choice or an environment without the registry flip.
+    // build without the Iframe choice or an environment with no iframe slot enabled.
     ['Iframe app create (pty)', stepIframeAppCreate],
     ['Iframe upload (no-op after create)', stepUiUploadNoop],
     ['Iframe app install', stepUiInstall],

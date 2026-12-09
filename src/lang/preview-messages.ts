@@ -38,9 +38,8 @@ export const previewMessages = {
     '1. Do not send X-Frame-Options: DENY or SAMEORIGIN.',
     "2. If you send a Content-Security-Policy, frame-ancestors must allow Brevo's app origin(s) or be omitted.",
     '3. iframe_href must be an absolute https:// URL, not an IP address or localhost.',
-    '4. Do not rely on third-party cookies inside the frame; read the record identifiers from the query parameters. Cookies need SameSite=None; Secure to be sent at all, and Safari and Firefox still block or partition third-party cookies, so a cookie session may fail for some users. Pass state in the query parameters or a short-lived token instead.',
+    '4. Do not rely on third-party cookies inside the frame (Safari and Firefox block or partition them). Brevo puts no record context in the iframe URL: use @getbrevo/embed-sdk in the page (createEmbed(), await embed.ready()) and send its short-lived token to your server, which verifies it (verifyToken) and reads the context (record, user, account) from it.',
     '5. The platform sets the iframe sandbox default. A private app may add permissions from the list the platform allows for the slot (including allow-same-origin, which the default no longer grants), by adding a "sandbox" string to the entry; anything else is refused.',
-    "6. Record context reaches your page as query parameters today. An upcoming update will also deliver it, and later updates to it, to your page as window.postMessage events, so a page that listens for messages from Brevo's app origin will receive them without a reload. Query parameters stay supported; verify event.origin before trusting a message.",
   ],
   // The iframe-permissions question in `app create` (BEX-498). Gated for the same reason as
   // the checklist: its only read sits behind `__BREVO_PREVIEW__` in `resolveUiApp`, so a
@@ -95,7 +94,7 @@ export const previewMessages = {
   // next question's own answer — and it is the same misnomer the `modal_iframe_url` →
   // `iframe_href` rename removed from the field.
   APP_CREATE_UI_IFRAME_HREF_PROMPT:
-    'Iframe URL — the page Brevo embeds in the record (record context arrives as query params):',
+    'Iframe URL — the page Brevo embeds in the record (record context arrives in the embed token, not the URL):',
   // The create-time counterpart of the platform's own refusal: `layout` is only
   // meaningful on a placement that renders a card, so stamping it onto a row that
   // renders none would author a block the upload endpoint 400s on. Named per entry, in

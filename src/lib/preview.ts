@@ -90,11 +90,11 @@ export const FEATURE_STAGE: Readonly<Record<PreviewFeature, FeatureStage>> = {
   'account-install': 'ga',
   'review-lifecycle': 'ga',
   'ui-app-type': 'ga',
-  // Iframe extensions are not live on the platform: the extension-point registry has no
-  // slot enabled for `iframeExtension` yet, and bo-be gates authoring behind a per-account
-  // Unleash flag that is off by default. So the choice would dead-end for every partner —
-  // in `APP_CREATE_UI_POINTS_NONE_FOR_TYPE` on an un-flipped registry, or a `400` past it —
-  // which reads as a CLI bug. Gated until both land; the rest of UI apps stays GA.
+  // Iframe extensions are not open to partners yet. The extension-point registry has iframe
+  // slots enabled on staging and production, but bo-be gates authoring behind a per-account
+  // Unleash flag that is off by default, so the choice would dead-end in a `400` for most
+  // partners, which reads as a CLI bug. Gated until the flag is on for partners (BEX-712);
+  // the rest of UI apps stays GA.
   'ui-iframe-type': 'preview',
   'public-distribution': 'ga',
 } as const;
