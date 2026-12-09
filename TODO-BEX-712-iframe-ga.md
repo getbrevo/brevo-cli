@@ -47,7 +47,8 @@
 - [ ] `scripts/build.mjs`: remove the iframe entries from `LEAK_STRINGS` (asserted both ways, so a
       leftover fails the build).
 - [ ] Tests: `preview.test.ts`, `preview-gate.test.ts`, `create.test.ts`, `upload.test.ts`.
-- [ ] Changeset (minor): Iframe extension authoring is available in `app create`.
+- [ ] Changeset (minor): add "Iframe extension authoring is available in `app create`" to
+      `.changeset/ui-app-authoring-and-install.md` (moved here from #121; keep ONE file, do not add a second).
 
 ## 4. Docs (restored in this PR from the removal in 6831bd1)
 - [x] `agent-context/SKILL.md`, `agent-context/AGENTS.md`, `src/templates/files/*.tmpl`: iframe rows,
