@@ -266,10 +266,10 @@ const coreMessages = {
     `Could not read --ui-config "${file}": ${reason}`,
   // --ui-config reads a FIXED key set and drops everything else, so a key it does not
   // read has to be refused by name rather than ignored: silently dropping `iframe_href`,
-  // `layout` or `modal_size` would create an app that renders differently from the file
-  // that asked for it, with no error anywhere. All three are `iframeExtension`-only
-  // fields and both non-interactive routes author `actionLink`, so there is no version of
-  // this file that could carry one and be honoured. They ARE authorable elsewhere — in an
+  // `layout`, `modal_size`, `modal_height` or `sandbox` would create an app that renders
+  // differently from the file that asked for it, with no error anywhere. All five are
+  // `iframeExtension`-only fields and both non-interactive routes author `actionLink`, so
+  // there is no version of this file that could carry one and be honoured. They ARE authorable elsewhere — in an
   // iframe app's `app-config.json` — which is what the second sentence points at.
   APP_CREATE_UI_NONINTERACTIVE_UNSUPPORTED_KEY: (key: string) =>
     `"${key}" is not supported by --ui-config: it applies to "iframeExtension" entries only, and non-interactive UI app creation authors "actionLink". Create the app interactively instead, or add it to the \`ui_app\` block in app-config.json and run \`${CLI.APP_UPLOAD}\`.`,

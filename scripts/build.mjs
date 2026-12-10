@@ -156,8 +156,8 @@ const LEAK_MARKERS = [];
 // collide with GA copy: `brevo app status` must not match `brevo app start`, and a bare
 // path fragment like `/withdraw` would false-positive on unrelated text.
 //
-// Three entries today: the gated *Iframe* integration choice (BEX-459), its checklist and
-// the sandbox-permissions question (BEX-498).
+// The gated iframe surface (BEX-459, BEX-498): the *Iframe* integration choice, its
+// framing checklist, the sandbox-permissions question and the rest of the authoring copy.
 const LEAK_STRINGS = [
   // Not a command name, so nothing in LEAK_MARKERS covers it: it is a prompt label, and
   // the only thing a reader of the bundle could learn the feature from. Its definition
@@ -171,8 +171,8 @@ const LEAK_STRINGS = [
   // The iframe-permissions question (BEX-498): same story — defined in `preview-messages.ts`,
   // read only from `promptIframeSandbox`, which `resolveUiApp` calls behind `__BREVO_PREVIEW__`.
   'Does your page need extra iframe permissions',
-  // The postMessage line of the same checklist (BEX-498): lives in `preview-messages.ts`.
-  'window.postMessage events',
+  // The embed-token line of the same checklist (BEX-498): lives in `preview-messages.ts`.
+  'Brevo puts no record context in the iframe URL',
   // The rest of the iframe authoring copy (BEX-459): the layout / modal-size / card-height
   // questions, the iframe URL question, and the two refusal translations. All live in
   // `preview-messages.ts`; the generic orphan scan below covers every key name, these cover

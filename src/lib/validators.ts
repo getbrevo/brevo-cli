@@ -539,6 +539,29 @@ function rejectRootCtaFields(block: Record<string, unknown>): void {
       'ui_app.link_target moved onto each surface_point_list entry (BEX-426), and is not authored in app-config.json at all — `brevo app upload` injects it per placement. Remove it from the file.',
     );
   }
+  // The iframe URL's old name, at the root where it lived before BEX-426. Both moves apply:
+  // it is `iframe_href` now (BEX-467), and it lives per entry.
+  if (block[RENAMED_IFRAME_URL_KEY] !== undefined) {
+    throw new CliError(
+      `ui_app.${RENAMED_IFRAME_URL_KEY} was renamed to "iframe_href" and moved into each surface_point_list entry — e.g. [{ "surface_point_name": "contactDetails.header.menu", "iframe_href": "https://example.com/embed" }]. Move it in app-config.json.`,
+    );
+  }
+}
+
+/**
+ * The iframe URL's name until BEX-467. Not an alias — the CLI never reads it as
+ * `iframe_href`, and the platform refuses it — but refused BY NAME, so a file written by an
+ * older preview build gets the rename rather than "iframe_href is required" or a server
+ * 400 about an unknown key.
+ */
+const RENAMED_IFRAME_URL_KEY = 'modal_iframe_url';
+
+/** Refuse an entry's `modal_iframe_url` with the rename, whatever its extension type. */
+function rejectRenamedIframeUrl(row: Record<string, unknown>, at: EntryFieldPath): void {
+  if (row[RENAMED_IFRAME_URL_KEY] === undefined) return;
+  throw new CliError(
+    `${at(RENAMED_IFRAME_URL_KEY)} was renamed to "iframe_href". Rename the key in app-config.json.`,
+  );
 }
 
 /**
@@ -728,6 +751,10 @@ function validateEntryCtaFields(
   extensionType: string,
 ): void {
   const at: EntryFieldPath = (field) => `ui_app.surface_point_list["${name}"].${field}`;
+
+  // Ahead of every other check: on an iframe entry the old key would otherwise surface as
+  // "iframe_href is required", which hides that the value IS there under its old name.
+  rejectRenamedIframeUrl(row, at);
 
   const labelCheck = validateUiAppLabel(asText(row.label));
   if (labelCheck !== true) throw new CliError(`${at('label')}: ${labelCheck}`);

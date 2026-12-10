@@ -392,6 +392,21 @@ describe('validateUiApp', () => {
     );
   });
 
+  // modal_iframe_url is iframe_href's name before BEX-467. Not read as an alias, but named,
+  // so a file from an older preview build learns about the rename instead of meeting an
+  // unknown-key 400 from the platform.
+  it('refuses a root modal_iframe_url with the rename and the per-entry move', () => {
+    expect(() =>
+      validateUiApp({ ...VALID, modal_iframe_url: 'https://example.com/embed' }),
+    ).toThrow(/ui_app\.modal_iframe_url was renamed to "iframe_href" and moved into each/);
+  });
+
+  it('refuses modal_iframe_url on an action link entry with the rename', () => {
+    expect(() =>
+      validateUiApp(withEntry({ modal_iframe_url: 'https://example.com/embed' })),
+    ).toThrow(/surface_point_list\[".+"\]\.modal_iframe_url was renamed to "iframe_href"/);
+  });
+
   // Two slots, and each carries its OWN copy and destination — the whole point of the
   // per-entry move: a deal page can open a different deep link than a contact page.
   it('accepts several action slots with differing labels and links', () => {
@@ -682,6 +697,16 @@ describe('validateUiApp — iframeExtension', () => {
     expect(() =>
       validateUiApp(withIframeEntry({ surface_point_name: 'contact-details-overview-main' })),
     ).not.toThrow();
+  });
+
+  // The old key would otherwise read as "iframe_href is required", hiding that the URL is
+  // there under its pre-BEX-467 name.
+  it('names the rename when an entry still carries modal_iframe_url', () => {
+    expect(() =>
+      validateUiApp(
+        withIframeEntry({ iframe_href: undefined, modal_iframe_url: 'https://example.com/embed' }),
+      ),
+    ).toThrow(/modal_iframe_url was renamed to "iframe_href"\. Rename the key/);
   });
 
   it.each([
