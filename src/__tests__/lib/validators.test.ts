@@ -668,6 +668,66 @@ describe('validateUiApp', () => {
       /ui_app\.sandbox is not a ui_app field/,
     );
   });
+
+  // A published build ships with the iframe surface gated, so its refusals for the
+  // iframe-only keys name no feature: they say the key is not supported, and where to remove
+  // it. The detailed wording above is the preview build's (and `build.mjs` checks that none
+  // of it reaches the published bundle).
+  describe('in a published (non-preview) build', () => {
+    const original = globalThis.__BREVO_PREVIEW__;
+    beforeEach(() => {
+      globalThis.__BREVO_PREVIEW__ = false;
+    });
+    afterEach(() => {
+      globalThis.__BREVO_PREVIEW__ = original;
+    });
+
+    const refusal = (block: unknown): string => {
+      try {
+        validateUiApp(block);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      throw new Error('expected validateUiApp to throw');
+    };
+
+    it.each([
+      [
+        'a root sandbox',
+        { ...VALID, sandbox: 'allow-scripts' },
+        /^ui_app\.sandbox is not supported\. Remove it from app-config\.json\.$/,
+      ],
+      [
+        'a root modal_iframe_url',
+        { ...VALID, modal_iframe_url: 'https://example.com/embed' },
+        /^ui_app\.modal_iframe_url is not supported\. Remove it/,
+      ],
+      [
+        'an entry modal_iframe_url',
+        withEntry({ modal_iframe_url: 'https://example.com/embed' }),
+        /\.modal_iframe_url is not supported\. Remove it/,
+      ],
+      [
+        'a sandbox on an action link',
+        withEntry({ sandbox: 'allow-scripts' }),
+        /\.sandbox is not supported on "actionLink" entries\. Remove it\.$/,
+      ],
+      [
+        'an iframe_href on an action link',
+        withEntry({ iframe_href: 'https://example.com/embed' }),
+        /\.iframe_href is not supported on "actionLink" entries\. Remove it, or use redirect_link instead\.$/,
+      ],
+      [
+        'a layout on an action link',
+        withEntry({ layout: 'inline' }),
+        /\.layout is not supported on "actionLink" entries\. Remove it\.$/,
+      ],
+    ])('refuses %s without describing the gated surface', (_name, block, expected) => {
+      const message = refusal(block);
+      expect(message).toMatch(expected);
+      expect(message).not.toMatch(/iframe_href"|iframeExtension|per placement|embeds no frame/);
+    });
+  });
 });
 
 // iframeExtension became authorable once the UI kit shipped modal rendering on both

@@ -23,7 +23,7 @@ import inquirer from 'inquirer';
 import { appInstallCommand } from '../../../commands/app/install';
 import { appService, accountService } from '../../../container';
 import { readProjectConfig, getOrganizationId } from '../../../lib/config';
-import { ApiError } from '../../../lib/errors';
+import { AbortError, ApiError, CliError } from '../../../lib/errors';
 import { uploadCommand } from '../../../commands/app/upload';
 
 const mockPrompt = inquirer.prompt as unknown as jest.Mock;
@@ -806,6 +806,50 @@ describe('app/install', () => {
         expect(uploadCommand).not.toHaveBeenCalled();
         expect(output()).toMatch(/differs from the configuration above/);
         expect(appService.installApp).toHaveBeenCalled();
+      });
+
+      it('still installs the stored configuration when the upload is refused', async () => {
+        (uploadCommand as jest.Mock).mockRejectedValueOnce(
+          new CliError('ui_app.surface_point_list[0].label is required'),
+        );
+        mockPrompt
+          .mockResolvedValueOnce({ upload: true })
+          .mockResolvedValueOnce({ confirmed: true });
+
+        await appInstallCommand({ accountId: '99999' });
+
+        expect(output()).toMatch(/upload did not go through/);
+        expect(output()).toMatch(/label is required/);
+        expect(output()).toMatch(/differs from the configuration above/);
+        expect(appService.installApp).toHaveBeenCalled();
+      });
+
+      it('still installs when the upload fails on the server', async () => {
+        (uploadCommand as jest.Mock).mockRejectedValueOnce(new ApiError('Bad gateway', 502));
+        mockPrompt
+          .mockResolvedValueOnce({ upload: true })
+          .mockResolvedValueOnce({ confirmed: true });
+
+        await appInstallCommand({ accountId: '99999' });
+
+        expect(output()).toMatch(/upload did not go through/);
+        expect(appService.installApp).toHaveBeenCalled();
+      });
+
+      it('stops the install when the partner aborts during the upload', async () => {
+        (uploadCommand as jest.Mock).mockRejectedValueOnce(new AbortError());
+        mockPrompt.mockResolvedValueOnce({ upload: true });
+
+        await expect(appInstallCommand({ accountId: '99999' })).rejects.toThrow(AbortError);
+        expect(appService.installApp).not.toHaveBeenCalled();
+      });
+
+      it('does not swallow an unexpected error from the upload', async () => {
+        (uploadCommand as jest.Mock).mockRejectedValueOnce(new TypeError('boom'));
+        mockPrompt.mockResolvedValueOnce({ upload: true });
+
+        await expect(appInstallCommand({ accountId: '99999' })).rejects.toThrow('boom');
+        expect(appService.installApp).not.toHaveBeenCalled();
       });
 
       it('does not ask under --force', async () => {

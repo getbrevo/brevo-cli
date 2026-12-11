@@ -183,6 +183,14 @@ const LEAK_STRINGS = [
   'the page Brevo embeds in the record',
   "This account can't create iframe extensions yet",
   "Brevo rejected this app's iframe",
+  // The detailed refusals for iframe-only keys (validators.ts, en.ts). Each is the preview
+  // half of a `__BREVO_PREVIEW__ ? … : …` whose public half says only "not supported", so a
+  // hit means the ternary was lost and a published build describes the gated surface again.
+  'the iframe sandbox is set per placement',
+  'embeds no frame. Remove it',
+  'extensions and is ignored for',
+  'entries only, and non-interactive UI app creation',
+  'was renamed to "iframe_href"',
 ];
 
 // Every file the tarball carries, because that is the scope this particular check has

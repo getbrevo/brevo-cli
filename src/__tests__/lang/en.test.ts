@@ -392,4 +392,29 @@ describe('smoke-suite prompt patterns', () => {
       }
     }
   });
+
+  // The --ui-config refusal for an iframe-only key reads `__BREVO_PREVIEW__` per call: a
+  // published build names no gated feature, the preview build keeps the full pointer.
+  describe('APP_CREATE_UI_NONINTERACTIVE_UNSUPPORTED_KEY', () => {
+    const original = globalThis.__BREVO_PREVIEW__;
+    afterEach(() => {
+      globalThis.__BREVO_PREVIEW__ = original;
+    });
+
+    it('says only "not supported" in a published build', () => {
+      globalThis.__BREVO_PREVIEW__ = false;
+      const message = messages.APP_CREATE_UI_NONINTERACTIVE_UNSUPPORTED_KEY('sandbox');
+      expect(message).toBe(
+        '"sandbox" is not supported by --ui-config, which creates "actionLink" apps. Remove it from the file.',
+      );
+      expect(message).not.toMatch(/iframeExtension/);
+    });
+
+    it('keeps the iframe pointer in the preview build', () => {
+      globalThis.__BREVO_PREVIEW__ = true;
+      expect(messages.APP_CREATE_UI_NONINTERACTIVE_UNSUPPORTED_KEY('sandbox')).toMatch(
+        /applies to "iframeExtension" entries only/,
+      );
+    });
+  });
 });

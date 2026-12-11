@@ -414,8 +414,12 @@ export function validateUiApp(uiApp: unknown): void {
  */
 function rejectRootSandbox(block: Record<string, unknown>): void {
   if (block.sandbox === undefined) return;
+  // The public build names no feature here: the sandbox is iframe authoring, which is gated,
+  // so a published build only says the key is not supported.
   throw new CliError(
-    'ui_app.sandbox is not a ui_app field — the iframe sandbox is set per placement. On a private app, an "iframeExtension" entry may carry its own "sandbox" (a space-separated list of allow-* tokens, from the list the platform allows for that slot); otherwise remove it and the platform applies its default.',
+    __BREVO_PREVIEW__
+      ? 'ui_app.sandbox is not a ui_app field — the iframe sandbox is set per placement. On a private app, an "iframeExtension" entry may carry its own "sandbox" (a space-separated list of allow-* tokens, from the list the platform allows for that slot); otherwise remove it and the platform applies its default.'
+      : 'ui_app.sandbox is not supported. Remove it from app-config.json.',
   );
 }
 
@@ -543,7 +547,9 @@ function rejectRootCtaFields(block: Record<string, unknown>): void {
   // it is `iframe_href` now (BEX-467), and it lives per entry.
   if (block[RENAMED_IFRAME_URL_KEY] !== undefined) {
     throw new CliError(
-      `ui_app.${RENAMED_IFRAME_URL_KEY} was renamed to "iframe_href" and moved into each surface_point_list entry — e.g. [{ "surface_point_name": "contactDetails.header.menu", "iframe_href": "https://example.com/embed" }]. Move it in app-config.json.`,
+      __BREVO_PREVIEW__
+        ? `ui_app.${RENAMED_IFRAME_URL_KEY} was renamed to "iframe_href" and moved into each surface_point_list entry — e.g. [{ "surface_point_name": "contactDetails.header.menu", "iframe_href": "https://example.com/embed" }]. Move it in app-config.json.`
+        : `ui_app.${RENAMED_IFRAME_URL_KEY} is not supported. Remove it from app-config.json.`,
     );
   }
 }
@@ -560,7 +566,9 @@ const RENAMED_IFRAME_URL_KEY = 'modal_iframe_url';
 function rejectRenamedIframeUrl(row: Record<string, unknown>, at: EntryFieldPath): void {
   if (row[RENAMED_IFRAME_URL_KEY] === undefined) return;
   throw new CliError(
-    `${at(RENAMED_IFRAME_URL_KEY)} was renamed to "iframe_href". Rename the key in app-config.json.`,
+    __BREVO_PREVIEW__
+      ? `${at(RENAMED_IFRAME_URL_KEY)} was renamed to "iframe_href". Rename the key in app-config.json.`
+      : `${at(RENAMED_IFRAME_URL_KEY)} is not supported. Remove it from app-config.json.`,
   );
 }
 
@@ -770,7 +778,9 @@ function validateEntryCtaFields(
   // nothing, so a value here would configure a frame that never exists.
   if (row.sandbox !== undefined) {
     throw new CliError(
-      `${at('sandbox')} only applies to "${EXTENSION_TYPE_IFRAME}" entries — an "${EXTENSION_TYPE_ACTION_LINK}" embeds no frame. Remove it.`,
+      __BREVO_PREVIEW__
+        ? `${at('sandbox')} only applies to "${EXTENSION_TYPE_IFRAME}" entries — an "${EXTENSION_TYPE_ACTION_LINK}" embeds no frame. Remove it.`
+        : `${at('sandbox')} is not supported on "${EXTENSION_TYPE_ACTION_LINK}" entries. Remove it.`,
     );
   }
   validateActionLinkEntryFields(row, at);
@@ -892,7 +902,9 @@ function rejectIframeOnlyField(
 ): void {
   if (!isPresentField(row[field])) return;
   throw new CliError(
-    `${at(field)} is only used by "${EXTENSION_TYPE_IFRAME}" extensions and is ignored for "${EXTENSION_TYPE_ACTION_LINK}". Remove it${extra}.`,
+    __BREVO_PREVIEW__
+      ? `${at(field)} is only used by "${EXTENSION_TYPE_IFRAME}" extensions and is ignored for "${EXTENSION_TYPE_ACTION_LINK}". Remove it${extra}.`
+      : `${at(field)} is not supported on "${EXTENSION_TYPE_ACTION_LINK}" entries. Remove it${extra}.`,
   );
 }
 

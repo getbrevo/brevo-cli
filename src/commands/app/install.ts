@@ -1,7 +1,7 @@
 import inquirer from 'inquirer';
 import { logSuccess, logInfo, logWarn } from '../../lib/logger';
 import { messages } from '../../lang/en';
-import { ApiError, CliError } from '../../lib/errors';
+import { AbortError, ApiError, CliError } from '../../lib/errors';
 import { withCommandHandler } from '../../lib/command-handler';
 import { jsonOutput } from '../../lib/json-output';
 import { appService } from '../../container';
@@ -61,31 +61,9 @@ export const appInstallCommand = withCommandHandler(
       serverApp,
     });
 
-    // Local edits that were never uploaded: offer to upload them first, so the install
-    // below is of the configuration the partner is looking at. The upload is the real
-    // `app upload` flow (diff, installed-accounts notice, its own confirmation), never a
-    // silent push — and it is only ever OFFERED, in an interactive run. `--force`, `--json`
-    // and any non-TTY run keep the old behaviour: the drift notice below, install goes on.
-    if (
-      appFromLinkedConfig &&
-      hasConfigDrift(serverApp) &&
-      !options.force &&
-      !options.json &&
-      process.stdin.isTTY
-    ) {
-      const { upload } = await inquirer.prompt([
-        {
-          type: 'confirm',
-          name: 'upload',
-          message: messages.APP_INSTALL_UPLOAD_FIRST_CONFIRM,
-          default: true,
-        },
-      ]);
-      if (upload) {
-        await uploadCommand({});
-        // The install summary and `--json` output must show what the server holds NOW.
-        serverApp = await fetchInstallSnapshot(appId, { silent: options.json });
-      }
+    if (await offerUploadFirst(appFromLinkedConfig, serverApp, options)) {
+      // The install summary and `--json` output must show what the server holds NOW.
+      serverApp = await fetchInstallSnapshot(appId, { silent: options.json });
     }
 
     if (!options.json) {
@@ -191,6 +169,47 @@ function renderInstallSummary(
   if (appFromLinkedConfig && hasConfigDrift(serverApp)) {
     logWarn(`  ${messages.APP_INSTALL_CONFIG_DRIFT}\n`);
   }
+}
+
+/**
+ * Local edits that were never uploaded: offer to upload them first, so the install is of
+ * the configuration the partner is looking at. The upload is the real `app upload` flow
+ * (diff, installed-accounts notice, its own confirmation), never a silent push, and it is
+ * only ever OFFERED, in an interactive run. `--force`, `--json` and any non-TTY run keep
+ * the old behaviour: the drift notice in the summary, and the install goes on.
+ *
+ * The offer never makes the install fail. If the upload is refused (a local file that no
+ * longer validates, or a server error), the reason is shown and the install continues with
+ * the stored configuration, which is what it did before the offer existed; the drift
+ * notice in the summary still says the local file differs. Returns true when an upload
+ * was attempted, so the caller re-reads what the server now holds.
+ */
+async function offerUploadFirst(
+  appFromLinkedConfig: boolean,
+  serverApp: OAuthApp | null,
+  options: InstallOptions,
+): Promise<boolean> {
+  if (!appFromLinkedConfig || options.force || options.json || !process.stdin.isTTY) {
+    return false;
+  }
+  if (!hasConfigDrift(serverApp)) return false;
+  const { upload } = await inquirer.prompt([
+    {
+      type: 'confirm',
+      name: 'upload',
+      message: messages.APP_INSTALL_UPLOAD_FIRST_CONFIRM,
+      default: true,
+    },
+  ]);
+  if (!upload) return false;
+  try {
+    await uploadCommand({});
+  } catch (err) {
+    // Ctrl+C during the upload's prompts still stops everything; an ApiError is a CliError.
+    if (!(err instanceof CliError) || err instanceof AbortError) throw err;
+    logWarn(`  ${messages.APP_INSTALL_UPLOAD_FIRST_FAILED(err.message)}\n`);
+  }
+  return true;
 }
 
 /** True when the linked project's `ui_app` differs from the block the server stores. */

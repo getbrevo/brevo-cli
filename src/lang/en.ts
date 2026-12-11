@@ -271,8 +271,11 @@ const coreMessages = {
   // `iframeExtension`-only fields and both non-interactive routes author `actionLink`, so
   // there is no version of this file that could carry one and be honoured. They ARE authorable elsewhere — in an
   // iframe app's `app-config.json` — which is what the second sentence points at.
+  // The public wording names no gated feature; the preview build keeps the pointer.
   APP_CREATE_UI_NONINTERACTIVE_UNSUPPORTED_KEY: (key: string) =>
-    `"${key}" is not supported by --ui-config: it applies to "iframeExtension" entries only, and non-interactive UI app creation authors "actionLink". Create the app interactively instead, or add it to the \`ui_app\` block in app-config.json and run \`${CLI.APP_UPLOAD}\`.`,
+    __BREVO_PREVIEW__
+      ? `"${key}" is not supported by --ui-config: it applies to "iframeExtension" entries only, and non-interactive UI app creation authors "actionLink". Create the app interactively instead, or add it to the \`ui_app\` block in app-config.json and run \`${CLI.APP_UPLOAD}\`.`
+      : `"${key}" is not supported by --ui-config, which creates "actionLink" apps. Remove it from the file.`,
   // The other silent-drop class, and a different failure: these are not authored ANYWHERE.
   // The platform stamps them onto the stored snapshot — `link_target` is injected by
   // `app upload`, `extension_point_name` is derived from the slug, `version` is
@@ -609,6 +612,8 @@ const coreMessages = {
    */
   APP_INSTALL_CONFIG_DRIFT: `Your local app-config.json differs from the configuration above. The install uses what the server has stored — run \`${CLI.APP_UPLOAD}\` first if you meant to install your local changes.`,
   APP_INSTALL_UPLOAD_FIRST_CONFIRM: `Your local app-config.json has changes that are not uploaded yet. Upload them before installing?`,
+  APP_INSTALL_UPLOAD_FIRST_FAILED: (reason: string) =>
+    `The upload did not go through, so the install continues with the configuration the server has stored. Reason: ${reason}`,
   APP_INSTALL_CONFIRM: (name: string, appId: string, account: string) =>
     `Install app "${name}" (${appId}) into ${account}?`,
   APP_INSTALL_CANCELLED: 'Install cancelled.',
