@@ -1,6 +1,7 @@
+import inquirer from 'inquirer';
 import { logSuccess, logInfo, logWarn } from '../../lib/logger';
 import { messages } from '../../lang/en';
-import { ApiError, CliError } from '../../lib/errors';
+import { AbortError, ApiError, CliError } from '../../lib/errors';
 import { withCommandHandler } from '../../lib/command-handler';
 import { jsonOutput } from '../../lib/json-output';
 import { appService } from '../../container';
@@ -16,6 +17,7 @@ import { readProjectConfig } from '../../lib/config';
 import { OAuthApp } from '../../types';
 import { formatPlacementLines } from '../../app-types/ui/fields';
 import { uiAppEquals } from '../../app-types/ui/compare';
+import { uploadCommand } from './upload';
 
 interface InstallOptions {
   /**
@@ -50,7 +52,7 @@ export const appInstallCommand = withCommandHandler(
     // from `app-config.json` — the summary has to show what the SERVER stores, because
     // that is what the install makes visible, and a local file that has drifted from it
     // would describe an install that isn't the one about to happen.
-    const serverApp = await fetchInstallSnapshot(appId, { silent: options.json });
+    let serverApp = await fetchInstallSnapshot(appId, { silent: options.json });
 
     await assertInstallable(appId, {
       requireUploaded: true,
@@ -58,6 +60,11 @@ export const appInstallCommand = withCommandHandler(
       fromLinkedConfig: appFromLinkedConfig,
       serverApp,
     });
+
+    if (await offerUploadFirst(appFromLinkedConfig, serverApp, options)) {
+      // The install summary and `--json` output must show what the server holds NOW.
+      serverApp = await fetchInstallSnapshot(appId, { silent: options.json });
+    }
 
     if (!options.json) {
       renderInstallSummary(appId, appLabel, serverApp, appFromLinkedConfig);
@@ -159,8 +166,55 @@ function renderInstallSummary(
   // believe they are installing what they last edited. Compared through the same
   // normalization the upload diff uses, so key order, placement order and the
   // server-managed keys don't register as a difference.
-  const localConfig = appFromLinkedConfig ? readProjectConfig() : null;
-  if (localConfig?.ui_app && !uiAppEquals(localConfig.ui_app, serverApp.ui_app)) {
+  if (appFromLinkedConfig && hasConfigDrift(serverApp)) {
     logWarn(`  ${messages.APP_INSTALL_CONFIG_DRIFT}\n`);
   }
+}
+
+/**
+ * Local edits that were never uploaded: offer to upload them first, so the install is of
+ * the configuration the partner is looking at. The upload is the real `app upload` flow
+ * (diff, installed-accounts notice, its own confirmation), never a silent push, and it is
+ * only ever OFFERED, in an interactive run. `--force`, `--json` and any non-TTY run keep
+ * the old behaviour: the drift notice in the summary, and the install goes on.
+ *
+ * The offer never makes the install fail. If the upload is refused (a local file that no
+ * longer validates, or a server error), the reason is shown and the install continues with
+ * the stored configuration, which is what it did before the offer existed; the drift
+ * notice in the summary still says the local file differs. Returns true when an upload
+ * was attempted, so the caller re-reads what the server now holds.
+ */
+async function offerUploadFirst(
+  appFromLinkedConfig: boolean,
+  serverApp: OAuthApp | null,
+  options: InstallOptions,
+): Promise<boolean> {
+  if (!appFromLinkedConfig || options.force || options.json || !process.stdin.isTTY) {
+    return false;
+  }
+  if (!hasConfigDrift(serverApp)) return false;
+  const { upload } = await inquirer.prompt([
+    {
+      type: 'confirm',
+      name: 'upload',
+      message: messages.APP_INSTALL_UPLOAD_FIRST_CONFIRM,
+      default: true,
+    },
+  ]);
+  if (!upload) return false;
+  try {
+    await uploadCommand({});
+  } catch (err) {
+    // Ctrl+C during the upload's prompts still stops everything; an ApiError is a CliError.
+    if (!(err instanceof CliError) || err instanceof AbortError) throw err;
+    logWarn(`  ${messages.APP_INSTALL_UPLOAD_FIRST_FAILED(err.message)}\n`);
+  }
+  return true;
+}
+
+/** True when the linked project's `ui_app` differs from the block the server stores. */
+function hasConfigDrift(serverApp: OAuthApp | null): boolean {
+  if (!serverApp) return false;
+  const localConfig = readProjectConfig();
+  return !!localConfig?.ui_app && !uiAppEquals(localConfig.ui_app, serverApp.ui_app);
 }
