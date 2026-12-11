@@ -1,5 +1,16 @@
 # @getbrevo/cli
 
+## 2.6.2
+
+### Patch Changes
+
+- a4908da: Fixed the `brevo-cli` skill's frontmatter being invalid YAML. The `description` contained `Activates on: …`, and the colon followed by a space made strict parsers (and GitHub's preview) reject it with "mapping values are not allowed in this context". The description is now quoted.
+- c0752f5: Fixed output being cut off when a command's result is piped, for example `brevo app list --json | jq`. The CLI exited before everything it had written had reached the pipe, so a response larger than the pipe's buffer (about 64 KB) was truncated and no longer valid JSON. Output written to a terminal or a file was not affected. The CLI now waits for its output to drain before exiting, and the exit code is unchanged.
+- bdbc5de: Improved `brevo app install` and the UI app config checks:
+  - `brevo app install` now offers to upload your local `app-config.json` first when it differs from what the server has stored. If the upload doesn't go through, the install continues with the stored configuration and tells you why. Runs with `--force`, `--json` or no terminal are not asked.
+  - `brevo app credentials` now works for UI apps that have a client ID.
+  - `brevo app upload` and `--ui-config` now name a key they don't support, instead of ignoring it or failing with a server error.
+
 ## 2.6.1
 
 ### Patch Changes
