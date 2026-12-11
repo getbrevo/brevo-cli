@@ -334,3 +334,7 @@ jobs:
     uses: ./.github/workflows/bump-homebrew.yml
     with:
       version: ${{ needs.release.outputs.cli_version }}
+    # A called workflow sees no secrets unless the caller passes them: without this,
+    # HOMEBREW_TAP_TOKEN resolves to '' in bump-homebrew.yml and its `gh` calls fail
+    # (the 2.6.2 bump did). A manual dispatch of bump-homebrew.yml was never affected.
+    secrets: inherit
