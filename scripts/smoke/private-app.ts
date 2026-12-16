@@ -609,11 +609,11 @@ async function stepM2mSecretRotate(state: State): Promise<string> {
   const app = requireApp(state.m2mApp, 'm2m');
   const workRoot = ensureWorkRoot(state);
 
-  const rotateOnce = (): Record<string, unknown> =>
+  const rotateOnce = (extraArgs: string[] = []): Record<string, unknown> =>
     parseJson<Record<string, unknown>>(
       execOrThrow(
         brevoCmd(state),
-        ['app', 'secret', 'rotate', '--app-id', app.appId, '--yes', '--json'],
+        ['app', 'secret', 'rotate', '--app-id', app.appId, '--yes', '--json', ...extraArgs],
         state,
         { cwd: workRoot },
       ).stdout,
@@ -650,6 +650,23 @@ async function stepM2mSecretRotate(state: State): Promise<string> {
     'second secret rotate returned the same clientSecret as the first — rotation does not appear to mint a fresh secret',
   );
 
+  // A third rotation, this time asking for token revocation. The count the server returns
+  // is NOT asserted: `revoked_active_tokens` is part of the same assumed backend contract
+  // as the rest of this command, so the step pins only what the CLI itself owns — the key
+  // is always present in the document (null when the server reported nothing), and adding
+  // the flag does not stop rotation from minting a fresh real secret.
+  const revoked = rotateOnce(['--revoke-active-tokens']);
+  const thirdSecret = assertRealSecret(revoked, 'revoking');
+  must(
+    thirdSecret !== secondSecret,
+    'secret rotate with --revoke-active-tokens returned the same clientSecret as the previous rotation',
+  );
+  must(
+    'revokedActiveTokens' in revoked &&
+      (revoked.revokedActiveTokens === null || typeof revoked.revokedActiveTokens === 'number'),
+    `secret rotate --json returned ${JSON.stringify(revoked.revokedActiveTokens)} for revokedActiveTokens; the key must always be present, as a number or null`,
+  );
+
   const after = parseJson<Record<string, unknown>>(
     execOrThrow(
       brevoCmd(state),
@@ -667,7 +684,7 @@ async function stepM2mSecretRotate(state: State): Promise<string> {
     `app credentials after rotation returned ${JSON.stringify(after.clientSecret)} for clientSecret; the non-interactive reveal gate must survive a rotation`,
   );
 
-  return `m2m app ${app.appId} client secret rotated twice, fresh secret each time, reveal gate intact`;
+  return `m2m app ${app.appId} client secret rotated three times (last with --revoke-active-tokens), fresh secret each time, reveal gate intact`;
 }
 
 // `brevo app list --type` (BEX-495), exercised against the one app in this suite whose

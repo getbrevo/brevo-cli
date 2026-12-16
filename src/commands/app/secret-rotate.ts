@@ -7,7 +7,7 @@ import { withCommandHandler } from '../../lib/command-handler';
 import { jsonOutput } from '../../lib/json-output';
 import { createSpinner } from '../../lib/ui';
 import { appService } from '../../container';
-import { isM2mApp } from '../../services/app';
+import { isSecretRotatable } from '../../services/app';
 import { saveAppCredentials } from '../../lib/config';
 import { assertAppSelectionAllowed, promptAppSelection } from './select-app';
 
@@ -15,6 +15,12 @@ export interface SecretRotateOptions {
   appId?: string;
   yes?: boolean;
   json?: boolean;
+  /**
+   * Also revoke every access token linked to the app. Answers the interactive question
+   * ahead of time, and is the ONLY way to revoke in a non-interactive run — `--yes` alone
+   * means "don't ask", never "yes to everything the command could have asked".
+   */
+  revokeActiveTokens?: boolean;
 }
 
 /**
@@ -32,7 +38,16 @@ function mapRotateError(err: unknown, appId: string): unknown {
 }
 
 /**
- * `brevo app secret rotate` (BEX-484) — rotate an M2M app's client secret.
+ * `brevo app secret rotate` (BEX-484) — rotate an app's client secret.
+ *
+ * Eligible apps are `isSecretRotatable`: M2M apps and private consent-based OAuth apps.
+ * Public OAuth apps are refused — their secret is in use by every account that installed
+ * them. The gate is applied twice, as the picker filter and as a post-fetch refusal, so
+ * `--app-id` cannot reach an app the picker would not have offered.
+ *
+ * Rotation can optionally revoke every access token linked to the app
+ * (`--revoke-active-tokens`, or the interactive question after the confirmation). The count
+ * is reported only when the server sends one back.
  *
  * ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet built at the
  * time this was written): the endpoint contract `appService.rotateAppSecret` sends is a
@@ -60,8 +75,8 @@ export const secretRotateCommand = withCommandHandler(
         options.json,
       );
       const selection = await promptAppSelection(messages.APP_SECRET_ROTATE_SELECT, {
-        filter: isM2mApp,
-        emptyMessage: messages.APP_SECRET_ROTATE_NO_M2M_APPS,
+        filter: isSecretRotatable,
+        emptyMessage: messages.APP_SECRET_ROTATE_NO_ELIGIBLE_APPS,
       });
       appId = selection.appId;
       appLabel = selection.appLabel;
@@ -94,7 +109,7 @@ export const secretRotateCommand = withCommandHandler(
       loadSpinner.stop();
     }
     if (!app) throw new CliError(messages.APP_NOT_FOUND(appId));
-    if (!isM2mApp(app)) throw new CliError(messages.APP_SECRET_ROTATE_NOT_M2M(appId));
+    if (!isSecretRotatable(app)) throw new CliError(messages.APP_SECRET_ROTATE_NOT_ELIGIBLE(appId));
     appLabel = appLabel || app.name || '';
 
     if (!options.yes) {
@@ -112,12 +127,30 @@ export const secretRotateCommand = withCommandHandler(
       }
     }
 
+    // Asked only after the rotation itself is agreed to, so declining above never reaches a
+    // second question. Two ways to skip it, and both mean the answer is already known:
+    // `--revoke-active-tokens` said yes on the command line, and `--yes` is a non-interactive
+    // run where nobody can answer — which resolves to NOT revoking, because `--yes` consents
+    // to the command as invoked, not to an extra destructive action it was never asked for.
+    let revokeActiveTokens = Boolean(options.revokeActiveTokens);
+    if (!revokeActiveTokens && !options.yes) {
+      const { revoke } = await inquirer.prompt([
+        {
+          type: 'confirm',
+          name: 'revoke',
+          message: messages.APP_SECRET_ROTATE_REVOKE_CONFIRM,
+          default: false,
+        },
+      ]);
+      revokeActiveTokens = Boolean(revoke);
+    }
+
     const rotateSpinner = createSpinner(messages.APP_SECRET_ROTATE_SPINNER, {
       silent: options.json,
     });
     let rotated;
     try {
-      rotated = await appService.rotateAppSecret(appId);
+      rotated = await appService.rotateAppSecret(appId, { revokeActiveTokens });
     } catch (err) {
       rotateSpinner.stop();
       throw mapRotateError(err, appId);
@@ -125,7 +158,7 @@ export const secretRotateCommand = withCommandHandler(
     rotateSpinner.stop();
 
     // The rotate response may omit `client_id`; the app fetched above carries the real
-    // one (isM2mApp guarantees it). Never substitute the app UUID — it is a different
+    // one (isSecretRotatable guarantees it). Never substitute the app UUID — it is a different
     // identifier, and caching or printing it as a client_id sends every later token
     // request to the IdP with a value it rejects.
     const clientId = rotated.clientId ?? app.client_id;
@@ -144,6 +177,9 @@ export const secretRotateCommand = withCommandHandler(
         clientId: clientId ?? null,
         clientSecret: rotated.clientSecret,
         graceUntil: rotated.graceUntil ?? null,
+        // Null, not absent, when the server reported no count — same convention as
+        // graceUntil, so the document's key set never varies with the response.
+        revokedActiveTokens: rotated.revokedActiveTokens ?? null,
       });
       return;
     }
@@ -152,6 +188,10 @@ export const secretRotateCommand = withCommandHandler(
     logInfo(`  ${messages.APP_SECRET_ROTATE_SECRET_LINE(rotated.clientSecret)}`);
     if (rotated.graceUntil)
       logInfo(`  ${messages.APP_SECRET_ROTATE_GRACE_LINE(rotated.graceUntil)}`);
+    // Both halves matter: without a count there is nothing to report, and without having
+    // asked for revocation a count would be a claim about an action this run never took.
+    if (revokeActiveTokens && rotated.revokedActiveTokens !== undefined)
+      logInfo(`  ${messages.APP_SECRET_ROTATE_REVOKED_LINE(rotated.revokedActiveTokens)}`);
     logInfo(`  ${messages.APP_SECRET_ROTATE_STORE_HINT}`);
     process.stdout.write('\n');
   },

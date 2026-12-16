@@ -136,9 +136,13 @@ const coreEndpoints = {
   // implementation — see the plan for BEX-482.
   APP_STORE_APP_TOKEN: (appId: string) => `/v3/app-store/apps/${encodeURIComponent(appId)}/token`,
   // BEX-484 / backend "brevo app secret rotate [Backend]" (not yet built at the time this
-  // was written) — rotates an M2M app's client secret. ASSUMPTION pending that ticket:
-  // path and response shape are a reasonable guess, not a verified implementation — see
-  // the plan for BEX-484.
+  // was written) — rotates an app's client secret (M2M, or a private consent-based OAuth
+  // app; public apps are refused CLI-side). ASSUMPTION pending that ticket: the path, the
+  // optional `revoke_active_tokens: true` request key, and the response shape — including
+  // the `revoked_active_tokens` count that answers it — are a reasonable guess, not a
+  // verified implementation. The request key is sent only when revocation was asked for,
+  // so a backend that does not know it still serves a plain rotation; the response key is
+  // optional on the way back, and the CLI simply says nothing about counts without it.
   APP_STORE_APP_SECRET_ROTATE: (appId: string) =>
     `/v3/app-store/apps/${encodeURIComponent(appId)}/secret/rotate`,
   // Per-account availability for UI apps (BEX-290). Until an in-product

@@ -49,6 +49,9 @@ const M2M_APP = {
   scopes: ['contacts:read', 'crm:read'],
 };
 
+// A consent-based OAuth app with redirect URIs. Rotatable since the eligibility widening:
+// `distribution_type` is absent here on purpose, which reads as private (the create-time
+// default) rather than as "unknown, refuse".
 const OAUTH_APP = {
   app_id: 'app-2',
   name: 'My OAuth App',
@@ -56,6 +59,11 @@ const OAUTH_APP = {
   redirect_uris: ['https://example.com/callback'],
   scopes: ['contacts:read'],
 };
+
+const PRIVATE_OAUTH_APP = { ...OAUTH_APP, app_id: 'app-3', distribution_type: 'private' };
+
+// The one OAuth shape still refused: its secret is in use by every account that installed it.
+const PUBLIC_OAUTH_APP = { ...OAUTH_APP, app_id: 'app-4', distribution_type: 'public' };
 
 const ROTATED = {
   clientId: 'client-1',
@@ -75,6 +83,9 @@ describe('app/secret-rotate', () => {
     jest.clearAllMocks();
     mockFetchApp.mockResolvedValue(M2M_APP);
     mockRotateAppSecret.mockResolvedValue(ROTATED);
+    // Fallback answer for any prompt a test doesn't stub explicitly — notably the revoke
+    // question, which every interactive path now reaches. `{}` reads as "no".
+    mockPrompt.mockResolvedValue({});
     // Jest runs without a TTY; the confirm-prompt paths need one, and the non-TTY
     // refusal is asserted explicitly with withTTY(false).
     withTTY(true);
@@ -90,7 +101,7 @@ describe('app/secret-rotate', () => {
 
     await secretRotateCommand({ appId: 'app-1' });
 
-    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1');
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
     const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
     expect(output).toContain('new-secret-abc');
   });
@@ -133,7 +144,7 @@ describe('app/secret-rotate', () => {
     await secretRotateCommand({ appId: 'app-1', yes: true });
 
     expect(mockPrompt).not.toHaveBeenCalled();
-    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1');
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
   });
 
   // Off a TTY the confirm prompt cannot be asked — inquirer used to die with a raw
@@ -154,7 +165,7 @@ describe('app/secret-rotate', () => {
     await secretRotateCommand({ appId: 'app-1', yes: true });
 
     expect(mockPrompt).not.toHaveBeenCalled();
-    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1');
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
   });
 
   // --json suppresses the confirmation prompt, so it must not double as consent for a
@@ -173,7 +184,7 @@ describe('app/secret-rotate', () => {
     await secretRotateCommand({ appId: 'app-1', yes: true, json: true });
 
     expect(mockPrompt).not.toHaveBeenCalled();
-    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1');
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
     expect(stdoutSpy).toHaveBeenCalledTimes(1);
     const parsed = JSON.parse(String(stdoutSpy.mock.calls[0][0]));
     expect(parsed.clientSecret).toBe('new-secret-abc');
@@ -208,24 +219,57 @@ describe('app/secret-rotate', () => {
     expect(mockFetchAppsList).not.toHaveBeenCalled();
   });
 
-  it('prompts the app picker, filtered to M2M apps only, when --app-id is omitted', async () => {
+  it('prompts the app picker, offering M2M and private OAuth apps but not public ones', async () => {
     withTTY(true);
-    mockFetchAppsList.mockResolvedValue([OAUTH_APP, M2M_APP]);
+    mockFetchAppsList.mockResolvedValue([PUBLIC_OAUTH_APP, PRIVATE_OAUTH_APP, M2M_APP]);
     mockPrompt
       .mockResolvedValueOnce({ selectedApp: 'app-1' }) // app picker
-      .mockResolvedValueOnce({ confirmed: true }); // confirm
+      .mockResolvedValueOnce({ confirmed: true }) // rotate confirm
+      .mockResolvedValueOnce({ revoke: false }); // revoke question
 
     await secretRotateCommand({});
 
     expect(mockFetchAppsList).toHaveBeenCalled();
-    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1');
+    // The picker is built from the filtered list, so its choices are the assertion that
+    // the filter widened: both eligible apps offered, the public one dropped.
+    const pickerChoices = mockPrompt.mock.calls[0][0][0].choices as { value: string }[];
+    expect(pickerChoices.map((c) => c.value)).toEqual(expect.arrayContaining(['app-1', 'app-3']));
+    expect(pickerChoices.map((c) => c.value)).not.toContain('app-4');
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
   });
 
-  it('refuses a non-M2M target app before rotating', async () => {
-    mockFetchApp.mockResolvedValue(OAUTH_APP);
+  // The eligibility widening (M2M + private OAuth). `distribution_type` absent reads as
+  // private: a server build that omits the field must not make every app unrotatable.
+  it.each([
+    ['a private OAuth app', PRIVATE_OAUTH_APP, 'app-3'],
+    ['an OAuth app with no distribution_type', OAUTH_APP, 'app-2'],
+  ])('rotates the secret for %s', async (_label, app, appId) => {
+    mockFetchApp.mockResolvedValue(app);
 
-    await expect(secretRotateCommand({ appId: 'app-2' })).rejects.toThrow(
-      messages.APP_SECRET_ROTATE_NOT_M2M('app-2'),
+    await secretRotateCommand({ appId, yes: true });
+
+    expect(mockRotateAppSecret).toHaveBeenCalledWith(appId, { revokeActiveTokens: false });
+  });
+
+  it('refuses a public OAuth app before rotating', async () => {
+    mockFetchApp.mockResolvedValue(PUBLIC_OAUTH_APP);
+
+    await expect(secretRotateCommand({ appId: 'app-4' })).rejects.toThrow(
+      messages.APP_SECRET_ROTATE_NOT_ELIGIBLE('app-4'),
+    );
+
+    expect(mockRotateAppSecret).not.toHaveBeenCalled();
+  });
+
+  it('refuses a UI app before rotating', async () => {
+    mockFetchApp.mockResolvedValue({
+      ...M2M_APP,
+      app_id: 'app-5',
+      ui_app: { extension_type: 'actionLink' },
+    });
+
+    await expect(secretRotateCommand({ appId: 'app-5' })).rejects.toThrow(
+      messages.APP_SECRET_ROTATE_NOT_ELIGIBLE('app-5'),
     );
 
     expect(mockRotateAppSecret).not.toHaveBeenCalled();
@@ -267,5 +311,112 @@ describe('app/secret-rotate', () => {
     await expect(secretRotateCommand({ appId: 'app-1', yes: true })).rejects.toThrow(
       'server exploded',
     );
+  });
+  // --- Access-token revocation -------------------------------------------------------
+
+  it('asks the revoke question after the rotate confirmation and honours a yes', async () => {
+    mockPrompt.mockResolvedValueOnce({ confirmed: true }).mockResolvedValueOnce({ revoke: true });
+
+    await secretRotateCommand({ appId: 'app-1' });
+
+    expect(mockPrompt).toHaveBeenCalledTimes(2);
+    expect(mockPrompt.mock.calls[1][0][0].message).toBe(messages.APP_SECRET_ROTATE_REVOKE_CONFIRM);
+    expect(mockPrompt.mock.calls[1][0][0].default).toBe(false);
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: true });
+  });
+
+  it('honours a no to the revoke question', async () => {
+    mockPrompt.mockResolvedValueOnce({ confirmed: true }).mockResolvedValueOnce({ revoke: false });
+
+    await secretRotateCommand({ appId: 'app-1' });
+
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
+  });
+
+  // Declining the rotation ends the command — a second question about an action that is
+  // no longer happening would be nonsense, and answering it could not change anything.
+  it('never asks about revocation when the rotation itself is declined', async () => {
+    mockPrompt.mockReset();
+    mockPrompt.mockResolvedValueOnce({ confirmed: false });
+
+    await secretRotateCommand({ appId: 'app-1' });
+
+    expect(mockPrompt).toHaveBeenCalledTimes(1);
+    expect(mockRotateAppSecret).not.toHaveBeenCalled();
+  });
+
+  it('--revoke-active-tokens answers the question ahead of time, so it is not asked', async () => {
+    mockPrompt.mockReset();
+    mockPrompt.mockResolvedValueOnce({ confirmed: true });
+
+    await secretRotateCommand({ appId: 'app-1', revokeActiveTokens: true });
+
+    expect(mockPrompt).toHaveBeenCalledTimes(1); // the rotate confirm only
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: true });
+  });
+
+  // --yes consents to the command as invoked, not to an extra destructive action nobody
+  // asked for: a non-interactive run revokes only when the flag says so.
+  it('--yes alone does not revoke', async () => {
+    await secretRotateCommand({ appId: 'app-1', yes: true });
+
+    expect(mockPrompt).not.toHaveBeenCalled();
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: false });
+  });
+
+  it('--yes --revoke-active-tokens revokes without prompting', async () => {
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
+
+    expect(mockPrompt).not.toHaveBeenCalled();
+    expect(mockRotateAppSecret).toHaveBeenCalledWith('app-1', { revokeActiveTokens: true });
+  });
+
+  it('reports how many tokens were revoked when the server returns a count', async () => {
+    mockRotateAppSecret.mockResolvedValue({ ...ROTATED, revokedActiveTokens: 3 });
+
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).toContain(messages.APP_SECRET_ROTATE_REVOKED_LINE(3));
+  });
+
+  // Zero is a real answer — the revocation ran and found nothing linked — and must not be
+  // swallowed as "the server said nothing", which prints differently.
+  it('reports a zero count rather than staying silent', async () => {
+    mockRotateAppSecret.mockResolvedValue({ ...ROTATED, revokedActiveTokens: 0 });
+
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).toContain(messages.APP_SECRET_ROTATE_REVOKED_LINE(0));
+  });
+
+  it('says nothing about revocation when the server returns no count', async () => {
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).not.toContain('Revoked');
+  });
+
+  // A count on a run that never asked to revoke would be a claim about an action this
+  // invocation did not take.
+  it('says nothing about revocation when revocation was not requested', async () => {
+    mockRotateAppSecret.mockResolvedValue({ ...ROTATED, revokedActiveTokens: 7 });
+
+    await secretRotateCommand({ appId: 'app-1', yes: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).not.toContain('Revoked');
+  });
+
+  it('carries the revoked count into the JSON document, null when absent', async () => {
+    mockRotateAppSecret.mockResolvedValue({ ...ROTATED, revokedActiveTokens: 2 });
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true, json: true });
+    expect(JSON.parse(String(stdoutSpy.mock.calls[0][0])).revokedActiveTokens).toBe(2);
+
+    stdoutSpy.mockClear();
+    mockRotateAppSecret.mockResolvedValue(ROTATED);
+    await secretRotateCommand({ appId: 'app-1', yes: true, json: true });
+    expect(JSON.parse(String(stdoutSpy.mock.calls[0][0])).revokedActiveTokens).toBeNull();
   });
 });
