@@ -401,12 +401,10 @@ export async function uploadProjectConfig(
       buildUploadPayload(config, { appVersion, isUiApp, isFnApp, scopes, redirectUris }),
     );
   } catch (err) {
-    // `__BREVO_PREVIEW__` is the elimination site: both translations' strings live in
-    // `preview-messages.ts`, so a published build keeps the server's own text instead.
-    if (__BREVO_PREVIEW__ && isUiLayoutRefusal(err, isUiApp)) {
+    if (isUiLayoutRefusal(err, isUiApp)) {
       throw new CliError(messages.APP_UPLOAD_UI_LAYOUT_REJECTED(err.message));
     }
-    if (__BREVO_PREVIEW__ && isIframeExtensionDisabledRefusal(err)) {
+    if (isIframeExtensionDisabledRefusal(err)) {
       throw new CliError(messages.APP_UPLOAD_UI_IFRAME_DISABLED(err.message));
     }
     throw err;
@@ -741,9 +739,8 @@ export const uploadCommand = withCommandHandler(async (options: UploadOptions): 
   logSuccess(messages.APP_UPLOAD_SUCCESS);
   logInfo(`  Version: ${confirmedVersion || '(unknown)'}`);
   if (migratingKeys) logInfo(`  ${messages.APP_CONFIG_KEYS_MIGRATED}`);
-  // One-line pointer to the framing checklist (BEX-498). `__BREVO_PREVIEW__` is the
-  // elimination site for the gated string; see `preview-messages.ts`.
-  if (__BREVO_PREVIEW__ && config.ui_app?.extension_type === 'iframeExtension') {
+  // One-line pointer to the framing checklist (BEX-498).
+  if (config.ui_app?.extension_type === 'iframeExtension') {
     logInfo(`  ${messages.APP_IFRAME_CHECKLIST_UPLOAD_HINT}`);
   }
   process.stdout.write('\n');

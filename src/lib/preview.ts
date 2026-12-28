@@ -2,8 +2,8 @@
  * The pre-GA gate (BEX-405) — **currently holding nothing back.**
  *
  * Every row in `FEATURE_STAGE` is `'ga'`. Public app distribution and the review
- * lifecycle (`app submit` / `app status` / `app withdraw`) were the last two gated
- * features and shipped at public-apps GA; UI apps went GA before them (BEX-290). So
+ * lifecycle (`app submit` / `app status` / `app withdraw`) shipped at public-apps GA, UI
+ * apps before them (BEX-290), and the iframe integration type last (BEX-712). So
  * today this module is a no-op that every build folds away, kept deliberately rather
  * than deleted: it is the shape the next unreleased feature is meant to arrive in, and
  * re-deriving it from scratch is how the traps below get rediscovered the hard way.
@@ -51,8 +51,9 @@
  * a property from one, so gated strings, `CLI.*` references and `ENDPOINTS` paths were
  * split into their own modules (`lang/preview-messages.ts`, `lib/preview-constants.ts`)
  * and spread in behind the flag — otherwise `strings` on the published binary read back
- * the whole unreleased feature set. All three modules emptied at public-apps GA and
- * were deleted; recreate them the same way if a feature is ever gated again.
+ * the whole unreleased feature set. All three modules emptied and were deleted
+ * (`preview-messages.ts` came back for the iframe copy and went again at BEX-712);
+ * recreate them the same way if a feature is ever gated again.
  *
  * Two of the four names are `Capability` values from `app-types/capabilities.ts`,
  * deliberately: commands already declare `requires` in `commands/definitions.ts`, so
@@ -69,7 +70,7 @@ export type PreviewFeature =
   | 'review-lifecycle'
   /** The *UI app* choice in `app create`'s app-type prompt. GA at BEX-290. */
   | 'ui-app-type'
-  /** The *Iframe* choice in `app create`'s UI-app integration-type prompt. */
+  /** The *Iframe* choice in `app create`'s UI-app integration-type prompt. GA at BEX-712. */
   | 'ui-iframe-type'
   /** `app create --distribution public`. GA at BEX-405. */
   | 'public-distribution';
@@ -77,7 +78,7 @@ export type PreviewFeature =
 export type FeatureStage = 'ga' | 'preview';
 
 /**
- * Readiness per feature. **One row is `'preview'`: `ui-iframe-type` (BEX-459).** Every other row is `'ga'`.
+ * Readiness per feature. **All rows are `'ga'` — nothing is gated today.**
  *
  * Flipping a row to `'preview'` is the first step of holding a feature back, not the
  * whole of it: see the header for the two traps (`preview-definitions.ts` and the
@@ -90,12 +91,7 @@ export const FEATURE_STAGE: Readonly<Record<PreviewFeature, FeatureStage>> = {
   'account-install': 'ga',
   'review-lifecycle': 'ga',
   'ui-app-type': 'ga',
-  // Iframe extensions are not open to partners yet. The extension-point registry has iframe
-  // slots enabled on staging and production, but bo-be gates authoring behind a per-account
-  // Unleash flag that is off by default, so the choice would dead-end in a `400` for most
-  // partners, which reads as a CLI bug. Gated until the flag is on for partners (BEX-712);
-  // the rest of UI apps stays GA.
-  'ui-iframe-type': 'preview',
+  'ui-iframe-type': 'ga',
   'public-distribution': 'ga',
 } as const;
 

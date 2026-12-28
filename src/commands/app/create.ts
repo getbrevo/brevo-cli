@@ -933,8 +933,7 @@ function rethrowTranslatedCreateFailure(
   if (isPublicDistributionRefusal(err, inputs.distribution)) {
     throw new CliError(messages.APP_CREATE_PUBLIC_REJECTED(err.message));
   }
-  // Elimination site — the string lives in `preview-messages.ts`.
-  if (__BREVO_PREVIEW__ && isIframeExtensionDisabledRefusal(err)) {
+  if (isIframeExtensionDisabledRefusal(err)) {
     throw new CliError(messages.APP_CREATE_UI_IFRAME_DISABLED(err.message));
   }
 }
