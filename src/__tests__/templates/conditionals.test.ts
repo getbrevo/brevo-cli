@@ -313,6 +313,8 @@ describe('project doc template branching by app type', () => {
     expect(ui).toContain('@getbrevo/embed-sdk/server');
     expect(ui).toMatch(/npm install @getbrevo\/embed-sdk/);
     expect(ui).toMatch(/yarn add @getbrevo\/embed-sdk/);
+    // http://localhost uploads fine but never receives a token, so the docs must say so.
+    expect(ui).toMatch(/http:\/\/localhost.*no embed token/);
     expect(render(file, 'oauth')).not.toContain('@getbrevo/embed-sdk');
   });
 

@@ -307,7 +307,7 @@ const coreMessages = {
   // `validateConfig` locally and by the platform at upload/create.
   APP_CREATE_UI_INTEGRATION_PROMPT: 'What type of integration are you adding?',
   APP_CREATE_UI_INTEGRATION_EXTERNAL_LINK: 'Link (Opens your URL in a new tab)',
-  APP_CREATE_UI_INTEGRATION_MODAL_IFRAME: 'Iframe (Embeds your page in a modal)',
+  APP_CREATE_UI_INTEGRATION_MODAL_IFRAME: 'Iframe (Embeds your page inside Brevo)',
   // Each field renders in two places (`label` is the menu entry's text AND a card's CTA
   // button; `more_info` is the menu entry's second line AND a card's description) and
   // `redirect_link`'s query-param behaviour is easy to miss — all three explanations stay
@@ -427,7 +427,7 @@ const coreMessages = {
     '',
     '1. Do not send X-Frame-Options: DENY or SAMEORIGIN.',
     "2. If you send a Content-Security-Policy, frame-ancestors must allow Brevo's app origin(s) or be omitted.",
-    '3. iframe_href must be an absolute https:// URL, not an IP address or localhost.',
+    '3. iframe_href must be an absolute https:// URL. http://localhost is accepted for local development, but Brevo sends no embed token to an http:// page.',
     '4. Do not rely on third-party cookies inside the frame (Safari and Firefox block or partition them). Brevo puts no record context in the iframe URL: use @getbrevo/embed-sdk in the page (createEmbed(), await embed.ready()) and send its short-lived token to your server, which verifies it (verifyToken) and reads the context (record, user, account) from it.',
     '5. The platform sets the iframe sandbox default. A private app may add permissions from the list the platform allows for the slot (including allow-same-origin, which the default no longer grants), by adding a "sandbox" string to the entry; anything else is refused.',
   ],

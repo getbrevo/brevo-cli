@@ -117,7 +117,7 @@ One entry is one placement, and each carries its own text and destination — so
 | `label` | yes | Max 48 chars. The menu entry's text on an `.action` slot; the CTA button on a `.widget` slot's card. |
 | `more_info` | no | Max 255 chars. The menu entry's second line; a card's description. |
 | `redirect_link` | for `actionLink` | `https://` (or `http://localhost`). Record context arrives as **query parameters** — the path is never templated. |
-| `iframe_href` | for `iframeExtension` | The page Brevo embeds. Carries **no** record context (see *Iframe extensions* below). Rejected on an `actionLink`, which navigates rather than embedding. |
+| `iframe_href` | for `iframeExtension` | The page Brevo embeds: `https://` (or `http://localhost`, which gets no embed token). Carries **no** record context (see *Iframe extensions* below). Rejected on an `actionLink`, which navigates rather than embedding. |
 | `layout` | no | `iframeExtension` only: `"modal"` (default) or `"inline"`, which works only on a widget placement. |
 | `modal_size` | no | `iframeExtension` only: `"small"`, `"medium"` or `"large"` (default). |
 | `modal_height` | no | `iframeExtension` only: `"600px"`, `"80vh"` or `"50%"` (`vh` and `%` up to 100). |

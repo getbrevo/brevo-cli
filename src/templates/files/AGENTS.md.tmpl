@@ -89,7 +89,7 @@ Declares where the app appears inside Brevo's CRM (which record page, which slot
   - `surface_point_name` (required) — the registry slug in dot notation, e.g. `contactDetails.header.menu`. Not the dotted extension-point name a spec quotes (`contactDetails.headerMenu.action`).
   - `label` (required, max 48) — the menu entry's text on an `.action` slot; a card's CTA button on a `.widget` slot.
   - `more_info` (optional, max 255) — the menu entry's second line; a card's description.
-  - `redirect_link` (`actionLink`) / `iframe_href` (`iframeExtension`) — `https://`, or `http://localhost`. Each is rejected on the other extension type.
+  - `redirect_link` (`actionLink`) / `iframe_href` (`iframeExtension`) — `https://`, or `http://localhost` for local development (an `http://` iframe page gets no embed token). Each is rejected on the other extension type.
   - `layout` (`"modal"` / `"inline"`), `modal_size` (`"small"` / `"medium"` / `"large"`), `modal_height` (`"600px"`, `"80vh"`, `"50%"`) — optional, `iframeExtension` only. `inline` works only on a widget placement.
   - `context` (optional) — narrows the record context Brevo sends; omitted, the slot's full allow-list applies.
   - `size` (optional) — `{ "width": "280px", "height": "160px" }`; a positive integer with an explicit `px` or `%` unit, `%` capped at 100.

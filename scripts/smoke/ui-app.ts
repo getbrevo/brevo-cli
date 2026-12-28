@@ -126,7 +126,7 @@ export const UI_CREATE_EXPECT = {
   // rendered: Link is always offered; Iframe only on a private app since the
   // iframe-extension launch, so its absence is how an older build is detected.
   integrationLink: /Link\s+\(Opens your URL in a new tab/,
-  integrationIframe: /Iframe\s+\(Embeds your page in a modal/,
+  integrationIframe: /Iframe\s+\(Embeds your page inside Brevo/,
   page: /Which record page should it appear on\?/,
   placement: /Where should it appear on the .+ page\?/,
   label: /Label\b/,
