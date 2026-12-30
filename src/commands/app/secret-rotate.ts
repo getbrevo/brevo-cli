@@ -1,6 +1,6 @@
 import inquirer from 'inquirer';
 import { CLI } from '../../lib/constants';
-import { logInfo, logSuccess } from '../../lib/logger';
+import { logInfo, logSuccess, logWarn } from '../../lib/logger';
 import { messages } from '../../lang/en';
 import { ApiError, CliError } from '../../lib/errors';
 import { withCommandHandler } from '../../lib/command-handler';
@@ -16,9 +16,13 @@ export interface SecretRotateOptions {
   yes?: boolean;
   json?: boolean;
   /**
-   * Also revoke every access token linked to the app. Answers the interactive question
-   * ahead of time, and is the ONLY way to revoke in a non-interactive run — `--yes` alone
-   * means "don't ask", never "yes to everything the command could have asked".
+   * Also revoke the app's stored tokens — the records holding its access and refresh
+   * tokens — so nothing can be renewed and every integration must re-authorize. Access
+   * tokens already issued keep working until they expire.
+   *
+   * Answers the interactive question ahead of time, and is the ONLY way to revoke in a
+   * non-interactive run — `--yes` alone means "don't ask", never "yes to everything the
+   * command could have asked".
    */
   revokeActiveTokens?: boolean;
 }
@@ -26,9 +30,9 @@ export interface SecretRotateOptions {
 /**
  * Remap a rotate failure to friendlier copy for the codes this command knows about;
  * anything else is rethrown unchanged so the server's own message still reaches the
- * partner. ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet
- * built): the status code matched here is a guess, not a verified contract — a wrong
- * guess only loses the friendlier copy, it never hides the real error.
+ * partner. The 401 matched here is the gateway's, not a documented response of the rotate
+ * handler itself — a wrong guess only loses the friendlier copy, it never hides the real
+ * error.
  */
 function mapRotateError(err: unknown, appId: string): unknown {
   if (err instanceof ApiError && err.statusCode === 401) {
@@ -45,13 +49,23 @@ function mapRotateError(err: unknown, appId: string): unknown {
  * them. The gate is applied twice, as the picker filter and as a post-fetch refusal, so
  * `--app-id` cannot reach an app the picker would not have offered.
  *
- * Rotation can optionally revoke every access token linked to the app
- * (`--revoke-active-tokens`, or the interactive question after the confirmation). The count
- * is reported only when the server sends one back.
+ * Rotation can optionally revoke the app's stored tokens (`--revoke-active-tokens`, or the
+ * interactive question after the confirmation). That deletes the token records — each
+ * holding an access and a refresh token — so nothing can be renewed and every integration
+ * must re-authorize; access tokens already issued are stateless and keep working until they
+ * expire. The copy on this path says so, because the short version ("revoke all access
+ * tokens") reads as an immediate cut-off to someone rotating after a leak.
  *
- * ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet built at the
- * time this was written): the endpoint contract `appService.rotateAppSecret` sends is a
- * reasonable guess, not a verified implementation — see the plan doc for BEX-484.
+ * The count is reported only when the server sends one back. When it does not and revocation
+ * was requested, that is a backend which ignored the flag — warned about rather than passed
+ * over in silence, since a silent no-op looks exactly like success.
+ *
+ * The endpoint contract is CONFIRMED against app-store-bo-be — the handler is
+ * `http_cli_rotate_app_secret.go`, and `revoke_active_tokens` / `revoked_active_tokens`
+ * are the OAuth service's own rotate-secret contract. What is version-dependent is the
+ * widening: an environment running a build from before it refuses a private OAuth app
+ * (422) and ignores the revocation flag, which is what the unconfirmed-revocation warning
+ * below exists for.
  *
  * The new secret is printed in full, with no `--reveal-secret`-style gate — unlike
  * `app credentials`/`app create`. That gate exists to keep a permanent, disk-cached
@@ -178,7 +192,11 @@ export const secretRotateCommand = withCommandHandler(
         clientSecret: rotated.clientSecret,
         graceUntil: rotated.graceUntil ?? null,
         // Null, not absent, when the server reported no count — same convention as
-        // graceUntil, so the document's key set never varies with the response.
+        // graceUntil, so the document's key set never varies with the response. A script
+        // reading `revokeActiveTokens: true` with `revokedActiveTokens: null` is looking at
+        // the same unconfirmed revocation the human path warns about, which is why the
+        // request's own flag is echoed rather than left to be inferred.
+        revokeActiveTokens,
         revokedActiveTokens: rotated.revokedActiveTokens ?? null,
       });
       return;
@@ -188,10 +206,19 @@ export const secretRotateCommand = withCommandHandler(
     logInfo(`  ${messages.APP_SECRET_ROTATE_SECRET_LINE(rotated.clientSecret)}`);
     if (rotated.graceUntil)
       logInfo(`  ${messages.APP_SECRET_ROTATE_GRACE_LINE(rotated.graceUntil)}`);
-    // Both halves matter: without a count there is nothing to report, and without having
-    // asked for revocation a count would be a claim about an action this run never took.
-    if (revokeActiveTokens && rotated.revokedActiveTokens !== undefined)
-      logInfo(`  ${messages.APP_SECRET_ROTATE_REVOKED_LINE(rotated.revokedActiveTokens)}`);
+    // Three cases, and the third is the one that matters. Revocation requested and a count
+    // returned: report it, with the note about what it does and does not stop. Revocation
+    // requested and NO count: the server ignored the flag, so say the tokens are probably
+    // still live rather than let a no-op read as success. Revocation not requested: say
+    // nothing, since any count would describe an action this run never took.
+    if (revokeActiveTokens) {
+      if (rotated.revokedActiveTokens !== undefined) {
+        logInfo(`  ${messages.APP_SECRET_ROTATE_REVOKED_LINE(rotated.revokedActiveTokens)}`);
+        logInfo(`  ${messages.APP_SECRET_ROTATE_REVOKED_NOTE}`);
+      } else {
+        logWarn(messages.APP_SECRET_ROTATE_REVOKE_UNCONFIRMED);
+      }
+    }
     logInfo(`  ${messages.APP_SECRET_ROTATE_STORE_HINT}`);
     process.stdout.write('\n');
   },

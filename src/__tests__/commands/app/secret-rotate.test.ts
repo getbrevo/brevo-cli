@@ -391,11 +391,33 @@ describe('app/secret-rotate', () => {
     expect(output).toContain(messages.APP_SECRET_ROTATE_REVOKED_LINE(0));
   });
 
-  it('says nothing about revocation when the server returns no count', async () => {
+  // A backend that predates the flag ignores it, rotates, and answers 200 with no count.
+  // Staying silent there would read as "revoked" to someone rotating after a leak.
+  it('warns when revocation was requested but the server reported no count', async () => {
     await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
 
     const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
     expect(output).not.toContain('Revoked');
+    expect(output).toContain(messages.APP_SECRET_ROTATE_REVOKE_UNCONFIRMED);
+  });
+
+  it('does not warn when revocation was never requested', async () => {
+    await secretRotateCommand({ appId: 'app-1', yes: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).not.toContain(messages.APP_SECRET_ROTATE_REVOKE_UNCONFIRMED);
+  });
+
+  // The count is of stored token records; access tokens already issued outlive it. The
+  // note must ride along with every count so the number is never read as a cut-off.
+  it('pairs the revoked count with the still-valid-access-tokens note', async () => {
+    mockRotateAppSecret.mockResolvedValue({ ...ROTATED, revokedActiveTokens: 2 });
+
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true });
+
+    const output = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(output).toContain(messages.APP_SECRET_ROTATE_REVOKED_NOTE);
+    expect(output).not.toContain(messages.APP_SECRET_ROTATE_REVOKE_UNCONFIRMED);
   });
 
   // A count on a run that never asked to revoke would be a claim about an action this
@@ -418,5 +440,18 @@ describe('app/secret-rotate', () => {
     mockRotateAppSecret.mockResolvedValue(ROTATED);
     await secretRotateCommand({ appId: 'app-1', yes: true, json: true });
     expect(JSON.parse(String(stdoutSpy.mock.calls[0][0])).revokedActiveTokens).toBeNull();
+  });
+
+  // The JSON twin of the warning: requested true + count null is the unconfirmed case, and
+  // a script must be able to tell it from a run that never asked.
+  it('echoes the requested revocation flag so --json can spot an unconfirmed revocation', async () => {
+    await secretRotateCommand({ appId: 'app-1', yes: true, revokeActiveTokens: true, json: true });
+    const unconfirmed = JSON.parse(String(stdoutSpy.mock.calls[0][0]));
+    expect(unconfirmed.revokeActiveTokens).toBe(true);
+    expect(unconfirmed.revokedActiveTokens).toBeNull();
+
+    stdoutSpy.mockClear();
+    await secretRotateCommand({ appId: 'app-1', yes: true, json: true });
+    expect(JSON.parse(String(stdoutSpy.mock.calls[0][0])).revokeActiveTokens).toBe(false);
   });
 });

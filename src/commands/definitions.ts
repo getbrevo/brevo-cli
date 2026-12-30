@@ -562,7 +562,8 @@ export const appCommandGroup: SubcommandGroupDefinition = {
             { flags: '--yes', description: 'Skip confirmation (for CI)' },
             {
               flags: '--revoke-active-tokens',
-              description: 'Also revoke every access token linked to the app',
+              description:
+                "Also revoke the app's stored tokens (integrations must re-authorize; issued access tokens last until they expire)",
             },
             { flags: '--json', description: 'Output as JSON' },
           ],

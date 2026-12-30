@@ -560,18 +560,34 @@ const coreMessages = {
   // Asked AFTER the rotate confirmation above, so declining the rotation never reaches it.
   // `--revoke-active-tokens` answers it ahead of time; a `--yes` run never asks and never
   // revokes unless that flag is present.
+  //
+  // The copy deliberately does NOT say "revoke all access tokens". The platform deletes the
+  // app's stored token records — each holding an access and a refresh token — which stops
+  // renewal and forces every integration to re-authorize. Access tokens already issued are
+  // stateless and keep working until they expire. Someone rotating after a leak would read
+  // the shorter wording as an immediate cut-off and stop looking for the real containment
+  // step, so every string on this path says what actually happens.
   APP_SECRET_ROTATE_REVOKE_CONFIRM:
-    'Also revoke all access tokens linked to this app? Any integration holding one will have to re-authorize.',
+    "Also revoke this app's stored tokens? Every integration will have to re-authorize, but access tokens already issued keep working until they expire.",
   APP_SECRET_ROTATE_SUCCESS: (appId: string) => `Rotated the client secret for app ${appId}.`,
   // The two value lines under the success message. Indentation stays at the call site
   // (same pattern as APP_SECRET_ROTATE_STORE_HINT below).
   APP_SECRET_ROTATE_SECRET_LINE: (secret: string) => `Client secret: ${secret}`,
   APP_SECRET_ROTATE_GRACE_LINE: (until: string) => `Old secret valid until: ${until}`,
   // Printed only when revocation was asked for AND the server reported a count; `0` is a
-  // real answer and prints. Without the count the command says nothing about revocation
-  // rather than claiming a number it was never given.
+  // real answer and prints. The count is of stored token RECORDS, not of access tokens
+  // stopped — hence the note line, which always accompanies it.
   APP_SECRET_ROTATE_REVOKED_LINE: (count: number) =>
-    `Revoked ${count} access ${count === 1 ? 'token' : 'tokens'}.`,
+    `Revoked ${count} stored token ${count === 1 ? 'record' : 'records'}.`,
+  APP_SECRET_ROTATE_REVOKED_NOTE:
+    'Integrations must re-authorize; access tokens already issued remain valid until they expire.',
+  // Printed when revocation was requested but the server reported no count at all. The
+  // likeliest cause is a Brevo environment whose backend predates the flag and ignores it:
+  // it rotates, answers 200, and revokes nothing. Silence there would read as success, which
+  // is the worst possible outcome for someone rotating after a leak — so say it plainly
+  // rather than let an un-revoked app look contained.
+  APP_SECRET_ROTATE_REVOKE_UNCONFIRMED:
+    'The secret was rotated, but this Brevo environment reported no token revocation — it may not support revoking tokens yet. Treat the existing tokens as still valid and verify before relying on them being gone.',
   APP_SECRET_ROTATE_STORE_HINT:
     'Store this secret in a secret manager now — it will not be shown again by this command.',
 
