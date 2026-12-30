@@ -527,14 +527,22 @@ const coreMessages = {
   // App secret rotate (BEX-484) — rotate an app's client secret.
   //
   // Eligibility is `isSecretRotatable` in `services/app.ts`: an M2M app, or a consent-based
-  // OAuth app that is not publicly distributed. Public OAuth apps are refused because their
-  // secret is in use by every account that installed them. The copy below therefore names
-  // "M2M or private OAuth" rather than M2M alone — it was M2M-only when first written.
+  // OAuth app that is not publicly distributed. The copy below therefore names "M2M or
+  // private OAuth" rather than M2M alone — it was M2M-only when first written.
   //
-  // ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet built at
-  // the time this command was written): the endpoint contract this command sends is a
-  // reasonable guess, not a verified implementation — see the plan doc for BEX-484. A
-  // server error shape this command doesn't recognize is not swallowed: `mapRotateError`
+  // Why a public app is refused: it is registered as a PUBLIC OAuth client (PKCE), and a
+  // public client has no secret at all — brevo-oauth-service only assigns one when the
+  // client is confidential, and its rotate route answers "cannot rotate secret for public
+  // client". So there is nothing to rotate, which is a different statement from the one
+  // this copy used to make ("its secret is in use by every account that installed it").
+  // That reason was wrong, and wrong in a way that would send a partner looking for a
+  // secret they never had.
+  //
+  // UI and function apps are refused because this command does not support them — NOT for
+  // want of a secret. A private iframe UI app has a signing client with a real secret, and
+  // the platform will rotate it; the CLI simply does not expose that here.
+  //
+  // A server error shape this command doesn't recognize is not swallowed: `mapRotateError`
   // in `commands/app/secret-rotate.ts` only remaps the codes it knows and rethrows
   // anything else unchanged, so the server's own message still reaches the partner.
   //
@@ -549,7 +557,7 @@ const coreMessages = {
   APP_SECRET_ROTATE_NO_ELIGIBLE_APPS:
     'No app in this account can have its secret rotated. This works on M2M apps and private OAuth apps.',
   APP_SECRET_ROTATE_NOT_ELIGIBLE: (appId: string) =>
-    `App ${appId} cannot have its secret rotated with this command. It works on M2M apps and private OAuth apps — a public OAuth app's secret is in use by every account that installed it, and UI and function apps have no client secret.`,
+    `App ${appId} cannot have its secret rotated with this command. It works on M2M apps and private OAuth apps. Public OAuth apps use PKCE and have no client secret to rotate, and UI and function apps aren't supported by this command.`,
   APP_SECRET_ROTATE_UNAUTHORIZED: (appId: string) =>
     `Not authorized to rotate the secret for app ${appId}. Run \`${CLI.LOGIN}\` again, or confirm this account can manage that app.`,
   APP_SECRET_ROTATE_MALFORMED_RESPONSE:

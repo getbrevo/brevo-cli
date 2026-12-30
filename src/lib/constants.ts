@@ -135,14 +135,17 @@ const coreEndpoints = {
   // ticket: path and body shape (`{ scopes? }`) are a reasonable guess, not a verified
   // implementation — see the plan for BEX-482.
   APP_STORE_APP_TOKEN: (appId: string) => `/v3/app-store/apps/${encodeURIComponent(appId)}/token`,
-  // BEX-484 / backend "brevo app secret rotate [Backend]" (not yet built at the time this
-  // was written) — rotates an app's client secret (M2M, or a private consent-based OAuth
-  // app; public apps are refused CLI-side). ASSUMPTION pending that ticket: the path, the
-  // optional `revoke_active_tokens: true` request key, and the response shape — including
-  // the `revoked_active_tokens` count that answers it — are a reasonable guess, not a
-  // verified implementation. The request key is sent only when revocation was asked for,
-  // so a backend that does not know it still serves a plain rotation; the response key is
-  // optional on the way back, and the CLI simply says nothing about counts without it.
+  // BEX-484 — rotates an app's client secret (M2M, or a private consent-based OAuth app;
+  // public apps are refused CLI-side because a public OAuth client has no secret). The
+  // path, the optional `revoke_active_tokens: true` request key and the
+  // `revoked_active_tokens` count that answers it are CONFIRMED against app-store-bo-be's
+  // `http_cli_rotate_app_secret.go` and the OAuth service's rotate-secret route.
+  //
+  // What is version-dependent is which build an environment runs. The request key is sent
+  // only when revocation was asked for, so a backend that predates it still serves a plain
+  // rotation; the response key is optional on the way back, and when revocation WAS asked
+  // for and no count comes back the command warns rather than staying silent — see
+  // APP_SECRET_ROTATE_REVOKE_UNCONFIRMED.
   APP_STORE_APP_SECRET_ROTATE: (appId: string) =>
     `/v3/app-store/apps/${encodeURIComponent(appId)}/secret/rotate`,
   // Per-account availability for UI apps (BEX-290). Until an in-product

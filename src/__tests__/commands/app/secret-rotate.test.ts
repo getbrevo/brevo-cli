@@ -454,4 +454,26 @@ describe('app/secret-rotate', () => {
     await secretRotateCommand({ appId: 'app-1', yes: true, json: true });
     expect(JSON.parse(String(stdoutSpy.mock.calls[0][0])).revokeActiveTokens).toBe(false);
   });
+  // Nit from review: a hint that drops --revoke-active-tokens rotates WITHOUT revoking when
+  // copied — the worst outcome for the user most likely to be reading it.
+  it('keeps --revoke-active-tokens in the non-interactive consent hint', async () => {
+    await expect(
+      secretRotateCommand({ appId: 'app-1', json: true, revokeActiveTokens: true }),
+    ).rejects.toThrow(/--yes --revoke-active-tokens --json/);
+  });
+
+  it('keeps --revoke-active-tokens in the app-picker hint', async () => {
+    await expect(secretRotateCommand({ json: true, revokeActiveTokens: true })).rejects.toThrow(
+      /--yes --revoke-active-tokens --json/,
+    );
+  });
+
+  it('omits --revoke-active-tokens from the hint when it was not passed', async () => {
+    await expect(secretRotateCommand({ appId: 'app-1', json: true })).rejects.toThrow(
+      /--yes --json/,
+    );
+    await expect(secretRotateCommand({ appId: 'app-1', json: true })).rejects.not.toThrow(
+      /--revoke-active-tokens/,
+    );
+  });
 });

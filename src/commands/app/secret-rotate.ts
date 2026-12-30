@@ -28,6 +28,23 @@ export interface SecretRotateOptions {
 }
 
 /**
+ * The flags a non-interactive re-run has to carry, for the hints below.
+ *
+ * `--yes` always: the hints only render when consent is missing. `--revoke-active-tokens`
+ * only when THIS run asked for it — a hint that silently dropped it would, when copied,
+ * rotate the secret and revoke nothing, which is precisely the outcome someone chasing a
+ * leak must not get by following the CLI's own advice. `--json` last, so the suggestion
+ * reads in the order people type it.
+ */
+function nonInteractiveFlags(options: SecretRotateOptions): string {
+  return [
+    '--yes',
+    ...(options.revokeActiveTokens ? ['--revoke-active-tokens'] : []),
+    ...(options.json ? ['--json'] : []),
+  ].join(' ');
+}
+
+/**
  * Remap a rotate failure to friendlier copy for the codes this command knows about;
  * anything else is rethrown unchanged so the server's own message still reaches the
  * partner. The 401 matched here is the gateway's, not a documented response of the rotate
@@ -82,10 +99,10 @@ export const secretRotateCommand = withCommandHandler(
     let appLabel = '';
 
     if (!appId) {
-      // The hint carries --yes (and --json when set): any non-interactive re-run also has
-      // to clear the consent gate below, so a hint without it would be refused again.
+      // The hint carries every flag the re-run needs: any non-interactive re-run also has
+      // to clear the consent gate below, so a hint without --yes would be refused again.
       assertAppSelectionAllowed(
-        `${CLI.APP_SECRET_ROTATE()} --yes${options.json ? ' --json' : ''}`,
+        `${CLI.APP_SECRET_ROTATE()} ${nonInteractiveFlags(options)}`,
         options.json,
       );
       const selection = await promptAppSelection(messages.APP_SECRET_ROTATE_SELECT, {
@@ -108,7 +125,7 @@ export const secretRotateCommand = withCommandHandler(
     if (!options.yes && (options.json || !process.stdin.isTTY)) {
       throw new CliError(
         messages.APP_CONFIRM_NON_INTERACTIVE(
-          `${CLI.APP_SECRET_ROTATE(appId)} --yes${options.json ? ' --json' : ''}`,
+          `${CLI.APP_SECRET_ROTATE(appId)} ${nonInteractiveFlags(options)}`,
         ),
       );
     }
