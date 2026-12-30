@@ -30,9 +30,8 @@ function asBuild(previewBuild: boolean): void {
 /**
  * Run a block with `feature` temporarily staged `'preview'`.
  *
- * **Every row is `'ga'` today**, so the refusal path has no real subject — public
- * distribution and the review lifecycle were the last two gated features and shipped at
- * public-apps GA (BEX-405). The gate itself is kept deliberately (see `lib/preview.ts`:
+ * **Every row is `'ga'` today**, so the refusal path has no real subject — the
+ * iframe integration type was the last gated feature and shipped at BEX-712. The gate itself is kept deliberately (see `lib/preview.ts`:
  * it is the shape the next unreleased feature arrives in), and machinery nobody tests is
  * machinery that will not work when it is next needed — so these tests keep exercising
  * it against a simulated gated row.
@@ -55,27 +54,25 @@ function withGatedFeature<T>(feature: PreviewFeature, run: () => T): T {
 
 describe('lib/preview', () => {
   describe('FEATURE_STAGE', () => {
-    // Guards the intent of the current release state: everything has shipped except the
-    // iframe integration type (BEX-459). UI apps went GA at BEX-290; public distribution and
-    // its review lifecycle at BEX-405. When another feature is held back or ships, this is
-    // the assertion that fails and points at the GA checklist.
+    // Guards the intent of the current release state: everything has shipped. UI apps
+    // (the create choice and install/uninstall) went GA at BEX-290; public distribution
+    // and its review lifecycle followed at BEX-405, and the iframe integration type at
+    // BEX-712. When a feature is next held back, this is the assertion that fails and
+    // points at the GA checklist.
     it('matches the released feature set', () => {
       expect(FEATURE_STAGE).toEqual({
         'account-install': 'ga',
         'review-lifecycle': 'ga',
         'ui-app-type': 'ga',
-        'ui-iframe-type': 'preview',
+        'ui-iframe-type': 'ga',
         'public-distribution': 'ga',
       });
     });
 
-    // Stated separately from the table above so the one held-back feature is written
-    // down, not inferred from a string literal.
-    it('gates only the iframe integration type', () => {
-      const gated = Object.entries(FEATURE_STAGE)
-        .filter(([, stage]) => stage !== 'ga')
-        .map(([feature]) => feature);
-      expect(gated).toEqual(['ui-iframe-type']);
+    // Stated separately from the table above so the reason a published build now carries
+    // the whole surface is written down, not inferred from the string literals.
+    it('gates nothing — every feature has shipped', () => {
+      expect(Object.values(FEATURE_STAGE).every((stage) => stage === 'ga')).toBe(true);
     });
   });
 
@@ -89,8 +86,7 @@ describe('lib/preview', () => {
     });
 
     it('makes every shipped feature available', () => {
-      for (const [feature, stage] of Object.entries(FEATURE_STAGE)) {
-        if (stage !== 'ga') continue;
+      for (const feature of Object.keys(FEATURE_STAGE)) {
         expect(isFeatureAvailable(feature as PreviewFeature)).toBe(true);
       }
     });

@@ -393,13 +393,10 @@ async function promptIntegrationType(offerIframe: boolean): Promise<UiApp['exten
           name: messages.APP_CREATE_UI_INTEGRATION_EXTERNAL_LINK,
           value: EXTENSION_TYPE_ACTION_LINK,
         },
-        // ELIMINATION SITE — the raw global rather than `isFeatureAvailable` alone, so
-        // esbuild folds the whole branch away on a published build and the choice's label
-        // (which lives in `preview-messages.ts` for exactly this reason) leaves the bundle
-        // with it. `isFeatureAvailable` stays alongside it so `FEATURE_STAGE` remains the
-        // one place the feature's readiness is stated — same pairing as the gated
-        // `--distribution public` choice in `app create`.
-        ...(__BREVO_PREVIEW__ && isFeatureAvailable('ui-iframe-type') && offerIframe
+        // GA at BEX-712, so `isFeatureAvailable` answers true in every build and only the
+        // private-app rule decides. The call stays so that flipping the FEATURE_STAGE row
+        // back to 'preview' withholds the choice again, same as `--distribution public`.
+        ...(isFeatureAvailable('ui-iframe-type') && offerIframe
           ? [
               {
                 name: messages.APP_CREATE_UI_INTEGRATION_MODAL_IFRAME,
@@ -457,10 +454,9 @@ export async function resolveUiApp(distribution: string): Promise<UiApp> {
     {
       type: 'input',
       name: 'url',
-      message:
-        __BREVO_PREVIEW__ && isIframe
-          ? messages.APP_CREATE_UI_IFRAME_HREF_PROMPT
-          : messages.APP_CREATE_UI_REDIRECT_LINK_PROMPT,
+      message: isIframe
+        ? messages.APP_CREATE_UI_IFRAME_HREF_PROMPT
+        : messages.APP_CREATE_UI_REDIRECT_LINK_PROMPT,
       validate: validateUiAppUrl,
     },
   ]);
@@ -469,34 +465,26 @@ export async function resolveUiApp(distribution: string): Promise<UiApp> {
   // entry must open something, so it is a modal by definition and the question would have
   // one honest answer. Both answers are written to the entry, the default included: an
   // authored `layout: "modal"` says in the file what an absent key only implies.
-  // `__BREVO_PREVIEW__` is the elimination site for this and the next two questions:
-  // their strings live in `preview-messages.ts`, so a published bundle must not reference them.
-  const layout = __BREVO_PREVIEW__ ? await promptIframeLayout(isIframe, selectedRows) : undefined;
+  const layout = await promptIframeLayout(isIframe, selectedRows);
 
   // How big that modal is — asked whenever one actually opens, which is a DIFFERENT set of
   // entries from the layout question above. Layout is widget-only; a modal opens on an
   // action slot (always) and on a widget slot unless the answer above was `inline`, which
   // embeds the page in the card and opens nothing. Written for every answer, `large`
   // included, same contract as the layout above.
-  const modalSize = __BREVO_PREVIEW__ ? await promptModalSize(isIframe, layout) : undefined;
+  const modalSize = await promptModalSize(isIframe, layout);
 
   // How tall the card is — asked for the one presentation where the card IS the embedded
   // page. An `inline` answer above means the iframe renders in the card body, so its
   // height is the partner's decision and the slot's default is only a starting point;
   // everything else keeps the silent seed (a modal sizes itself from `modal_size`, an
   // action slot renders no card, a Link's card shows a CTA rather than a page).
-  const cardHeight = __BREVO_PREVIEW__
-    ? await promptInlineCardHeight(isIframe, layout, selectedRows)
-    : undefined;
+  const cardHeight = await promptInlineCardHeight(isIframe, layout, selectedRows);
 
   // Extra iframe permissions — the one private-app-only question. Asked only when the
   // platform offers a menu (`metadata.sandbox.allowed`); a bo-be that predates the
-  // metadata serves none and the question, like the key, is simply absent. The raw
-  // `__BREVO_PREVIEW__` is the elimination site, so the question's strings (in
-  // `preview-messages.ts`) leave a published bundle with it.
-  const sandbox = __BREVO_PREVIEW__
-    ? await promptIframeSandbox(isIframe && distribution === 'private', selectedRows)
-    : undefined;
+  // metadata serves none and the question, like the key, is simply absent.
+  const sandbox = await promptIframeSandbox(isIframe && distribution === 'private', selectedRows);
 
   const uiApp: UiApp = {
     extension_type: extensionType,
@@ -916,7 +904,7 @@ export function buildSurfacePointList(
     // non-interactive routes, a future flow) would author a block the upload endpoint
     // rejects, and the partner would meet the rule one round trip later, phrased by the
     // server. Named per entry, in the same shape `validateUiApp` uses.
-    if (__BREVO_PREVIEW__ && fields.layout && row.component_type !== 'widget') {
+    if (fields.layout && row.component_type !== 'widget') {
       throw new CliError(messages.APP_CREATE_UI_LAYOUT_NOT_WIDGET(row.surface_point_name));
     }
     entries.push(toSurfacePointEntry(row, fields));
@@ -1065,9 +1053,8 @@ export function renderCreatedUiApp(result: CreateAppResponse, appName: string, u
   ];
   printBox(messages.APP_CREATE_UI_BOX_TITLE, boxLines);
   // Framing/CSP checklist (BEX-498). Text mode only by construction: `--json` returns before
-  // any box is rendered. `__BREVO_PREVIEW__` is the elimination site — the strings live in
-  // `preview-messages.ts`, so a published build must not even reference them.
-  if (__BREVO_PREVIEW__ && uiApp.extension_type === 'iframeExtension') {
+  // any box is rendered.
+  if (uiApp.extension_type === 'iframeExtension') {
     printBox(messages.APP_IFRAME_CHECKLIST_TITLE, [...messages.APP_IFRAME_CHECKLIST_LINES]);
   }
 }

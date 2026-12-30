@@ -136,11 +136,10 @@ fs.chmodSync(outfile, builtMode | ((builtMode & 0o444) >> 2));
 // is caught by `orphanedPreviewMessageKeys` below, which works the opposite way round:
 // it asserts on names that must be ABSENT from a public build's surviving code.
 //
-// EMPTY BY DESIGN: the one gated feature (`ui-iframe-type`) is a prompt label, covered by
-// `LEAK_STRINGS`, not a module-level binding, so there is no binding a public build must
-// lack. The list is not vestigial — it is where the next gated module's binding goes, and
-// it is asserted in BOTH directions below, so a name left here after its feature ships
-// fails the build both ways.
+// EMPTY BY DESIGN: nothing is gated today (every `FEATURE_STAGE` row is `'ga'`), so
+// there is no binding a public build must lack. The list is not vestigial — it is where
+// the next gated module's binding goes, and it is asserted in BOTH directions below, so
+// a name left here after its feature ships fails the build both ways.
 const LEAK_MARKERS = [];
 
 // What a reader actually sees. LEAK_MARKERS names bindings, which is the right check for
@@ -156,42 +155,8 @@ const LEAK_MARKERS = [];
 // collide with GA copy: `brevo app status` must not match `brevo app start`, and a bare
 // path fragment like `/withdraw` would false-positive on unrelated text.
 //
-// The gated iframe surface (BEX-459, BEX-498): the *Iframe* integration choice, its
-// framing checklist, the sandbox-permissions question and the rest of the authoring copy.
-const LEAK_STRINGS = [
-  // Not a command name, so nothing in LEAK_MARKERS covers it: it is a prompt label, and
-  // the only thing a reader of the bundle could learn the feature from. Its definition
-  // lives in `preview-messages.ts` and its only read sits inside `promptIntegrationType`'s
-  // `__BREVO_PREVIEW__` branch, so a hit here means one of those two moved back into
-  // always-shipped code.
-  'Iframe (Embeds',
-  // The framing/CSP checklist title (BEX-498): same story, lives in `preview-messages.ts`
-  // and is read only behind `__BREVO_PREVIEW__` in `renderCreatedUiApp` and `app upload`.
-  'Before your iframe renders',
-  // The iframe-permissions question (BEX-498): same story — defined in `preview-messages.ts`,
-  // read only from `promptIframeSandbox`, which `resolveUiApp` calls behind `__BREVO_PREVIEW__`.
-  'Does your page need extra iframe permissions',
-  // The embed-token line of the same checklist (BEX-498): lives in `preview-messages.ts`.
-  'Brevo puts no record context in the iframe URL',
-  // The rest of the iframe authoring copy (BEX-459): the layout / modal-size / card-height
-  // questions, the iframe URL question, and the two refusal translations. All live in
-  // `preview-messages.ts`; the generic orphan scan below covers every key name, these cover
-  // what a reader of the published bundle would actually see.
-  'How big should the modal be',
-  'how tall the embedded page is',
-  'Embedded directly on the page',
-  'the page Brevo embeds in the record',
-  "This account can't create iframe extensions yet",
-  "Brevo rejected this app's iframe",
-  // The detailed refusals for iframe-only keys (validators.ts, en.ts). Each is the preview
-  // half of a `__BREVO_PREVIEW__ ? … : …` whose public half says only "not supported", so a
-  // hit means the ternary was lost and a published build describes the gated surface again.
-  'the iframe sandbox is set per placement',
-  'embeds no frame. Remove it',
-  'extensions and is ignored for',
-  'entries only, and non-interactive UI app creation',
-  'was renamed to "iframe_href"',
-];
+// EMPTY BY DESIGN — same reason as `LEAK_MARKERS`: nothing is gated today.
+const LEAK_STRINGS = [];
 
 // Every file the tarball carries, because that is the scope this particular check has
 // always claimed: not "what did the bundler emit" but "what can someone read in an
@@ -224,6 +189,7 @@ const GA_MARKERS = [
   'submitCommand', // commands/app/submit.ts — GA at BEX-405
   'statusCommand', // commands/app/status.ts — GA at BEX-405
   'withdrawCommand', // commands/app/withdraw.ts — GA at BEX-405
+  'promptIframeSandbox', // app-types/ui/authoring.ts — iframe integration type, GA at BEX-712
   'listFunctionCommand', // commands/function/list.ts — GA at Brevo Functions release
   'initFunctionCommand', // commands/function/init.ts — GA at Brevo Functions release
   'deployFunctionCommand', // commands/function/deploy.ts — GA at Brevo Functions release

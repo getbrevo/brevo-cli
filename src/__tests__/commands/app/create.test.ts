@@ -1984,13 +1984,10 @@ describe('app/create', () => {
       expect(choices.find((c) => c.value === 'iframeExtension')).toBeUndefined();
     });
 
-    // Iframe extensions are preview-gated (BEX-459) — bo-be gates authoring per account
-    // and the flag is off for most partners, so a published build must not offer
-    // the choice at all. jest runs as a PREVIEW build (jest.setup.js), so this is the one
-    // place that flips the global to prove the published build hides it. The prompt is
-    // still asked, with Link alone: the user is told what they are getting, same as every
-    // other gated choice.
-    it('hides the Iframe choice on a published build, even on a private app', async () => {
+    // Iframe extensions are GA (BEX-712). jest runs as a PREVIEW build (jest.setup.js), so
+    // this flips the global: a leftover `__BREVO_PREVIEW__` wrapper would pass every other
+    // test here and still hide the choice in the build partners install.
+    it('offers the Iframe choice on a published build, on a private app', async () => {
       globalThis.__BREVO_PREVIEW__ = false;
       try {
         await createCommand(CLI_OPTIONS);
@@ -1998,12 +1995,10 @@ describe('app/create', () => {
         globalThis.__BREVO_PREVIEW__ = true;
       }
 
-      const question = questionNamed('integrationType');
-      expect(question).toBeDefined();
-      const choices = (question?.choices ?? []) as Array<{ value?: string }>;
-      expect(choices.find((c) => c.value === 'actionLink')).toBeDefined();
-      expect(choices.find((c) => c.value === 'iframeExtension')).toBeUndefined();
-      expect(collectedUiApp().extension_type).toBe('actionLink');
+      const choices = (questionNamed('integrationType')?.choices ?? []) as Array<{
+        value?: string;
+      }>;
+      expect(choices.map((c) => c.value)).toEqual(['actionLink', 'iframeExtension']);
     });
 
     // The Iframe branch: same five questions, but the URL answer lands in
@@ -2239,7 +2234,7 @@ describe('app/create', () => {
         expect(questionNamed('sandbox')).toBeUndefined();
       });
 
-      it('never asks on a published build', async () => {
+      it('asks on a published build too', async () => {
         withSandboxRow();
         answerPrompts(IFRAME_ANSWERS);
 
@@ -2250,7 +2245,7 @@ describe('app/create', () => {
           globalThis.__BREVO_PREVIEW__ = true;
         }
 
-        expect(questionNamed('sandbox')).toBeUndefined();
+        expect(questionNamed('sandbox')).toBeDefined();
       });
 
       it('never prompts under --json (a UI app cannot be authored there)', async () => {
@@ -2294,7 +2289,7 @@ describe('app/create', () => {
         expect(printed()).not.toContain(messages.APP_IFRAME_CHECKLIST_TITLE);
       });
 
-      it('does not print the checklist on a published build', async () => {
+      it('prints the checklist on a published build too', async () => {
         answerPrompts({ integrationType: 'iframeExtension', url: 'https://example.com/embed' });
         globalThis.__BREVO_PREVIEW__ = false;
         try {
@@ -2303,7 +2298,7 @@ describe('app/create', () => {
           globalThis.__BREVO_PREVIEW__ = true;
         }
 
-        expect(printed()).not.toContain('Before your iframe renders');
+        expect(printed()).toContain('Before your iframe renders');
       });
     });
 

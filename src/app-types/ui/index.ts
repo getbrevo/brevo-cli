@@ -94,13 +94,10 @@ export const uiAppType: AppTypeModule = {
     // Shape only, and only ever about the FILE — a missing label, a bare-string placement, a
     // pre-BEX-290 field name. Whether a slot is registered is the upload endpoint's call; the
     // CLI holds no copy of that registry, on purpose.
-    // Iframe extensions are pre-GA (BEX-459): bo-be gates authoring behind a per-account
-    // flag that is off for most partners (BEX-712 tracks opening it), so a published build
-    // refuses a hand-authored block rather than pushing one the server answers with an
-    // opaque 400. First, ahead of the shape checks: "this isn't released yet" is the whole
-    // answer, and field-level advice about a block that cannot be uploaded only misleads.
-    // The create prompt cannot author the combination in such a build — the Iframe choice
-    // is eliminated from it — so this is the hand-edited config's path alone.
+    // Iframe extensions are GA (BEX-712), so this never refuses today. Kept, ahead of the
+    // shape checks, so that flipping the FEATURE_STAGE row back to 'preview' also stops a
+    // hand-edited config, which the create prompt never sees. bo-be's per-account flag is a
+    // separate gate: the CLI holds no copy of it and only translates its refusal.
     if (config.ui_app?.extension_type === 'iframeExtension') {
       assertFeatureAvailable('ui-iframe-type');
     }

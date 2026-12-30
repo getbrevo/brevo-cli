@@ -305,6 +305,19 @@ describe('project doc template branching by app type', () => {
     );
   });
 
+  // An iframe page gets no context in its URL, so a doc that omits the SDK leaves the
+  // developer with no way to learn which record is open.
+  it.each(DOC_TEMPLATES)('%s: points iframe pages at the embed SDK', (file) => {
+    const ui = render(file, 'ui_app');
+    expect(ui).toContain('iframeExtension');
+    expect(ui).toContain('@getbrevo/embed-sdk/server');
+    expect(ui).toMatch(/npm install @getbrevo\/embed-sdk/);
+    expect(ui).toMatch(/yarn add @getbrevo\/embed-sdk/);
+    // http://localhost uploads fine but never receives a token, so the docs must say so.
+    expect(ui).toMatch(/http:\/\/localhost.*no embed token/);
+    expect(render(file, 'oauth')).not.toContain('@getbrevo/embed-sdk');
+  });
+
   it.each(DOC_TEMPLATES)('%s: substitutes vars in the UI branch', (file) => {
     const ui = render(file, 'ui_app');
     expect(ui).not.toContain('{{');

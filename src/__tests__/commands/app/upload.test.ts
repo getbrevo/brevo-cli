@@ -1231,23 +1231,20 @@ describe('app/upload', () => {
       expect(appService.uploadApp).not.toHaveBeenCalled();
     });
 
-    // Iframe extensions are preview-gated (BEX-459). The create prompt cannot author one
-    // in a published build — the choice is eliminated from it — so the hand-edited config
-    // is the only way a block reaches upload there, and it is refused before the round
-    // trip the server would answer with an opaque 400. jest runs as a PREVIEW build
+    // Iframe extensions are GA (BEX-712): the published build uploads one, where it used to
+    // refuse with PREVIEW_FEATURE_UNAVAILABLE. jest runs as a PREVIEW build
     // (jest.setup.js), hence the flip.
-    it('rejects an iframeExtension on a published build, before any round trip', async () => {
+    it('uploads an iframeExtension on a published build', async () => {
       (readProjectConfig as jest.Mock).mockReturnValue({ ...UI_CONFIG, ui_app: IFRAME_UI_APP });
 
       globalThis.__BREVO_PREVIEW__ = false;
       try {
-        await expect(uploadCommand({ yes: true })).rejects.toThrow(
-          messages.PREVIEW_FEATURE_UNAVAILABLE,
-        );
+        await uploadCommand({ yes: true });
       } finally {
         globalThis.__BREVO_PREVIEW__ = true;
       }
-      expect(appService.uploadApp).not.toHaveBeenCalled();
+      const payload = (appService.uploadApp as jest.Mock).mock.calls[0][1];
+      expect(payload.ui_app).toEqual(IFRAME_UI_APP);
     });
 
     it('rejects an iframeExtension entry carrying a redirect_link', async () => {
