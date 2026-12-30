@@ -546,25 +546,32 @@ export const appCommandGroup: SubcommandGroupDefinition = {
     },
     {
       name: 'secret',
-      description: "Manage an M2M app's client secret",
+      description: "Manage an app's client secret",
       commands: [
         {
           name: 'rotate',
-          description: "Rotate an M2M app's client secret",
+          description: "Rotate an app's client secret",
           examples: [
             `brevo app secret rotate --app-id ${EXAMPLE_APP_ID}`,
             `brevo app secret rotate --app-id ${EXAMPLE_APP_ID} --yes`,
+            `brevo app secret rotate --app-id ${EXAMPLE_APP_ID} --yes --revoke-active-tokens`,
             `brevo app secret rotate --app-id ${EXAMPLE_APP_ID} --json`,
           ],
           options: [
             { flags: '--app-id <id>', description: 'App ID', parser: (v) => parseAppId(v) },
             { flags: '--yes', description: 'Skip confirmation (for CI)' },
+            {
+              flags: '--revoke-active-tokens',
+              description:
+                "Also revoke the app's stored tokens (integrations must re-authorize; issued access tokens last until they expire)",
+            },
             { flags: '--json', description: 'Output as JSON' },
           ],
           handler: (opts) =>
             secretRotateCommand({
               appId: opts.appId as string | undefined,
               yes: Boolean(opts.yes),
+              revokeActiveTokens: Boolean(opts.revokeActiveTokens),
               json: Boolean(opts.json),
             }),
         },

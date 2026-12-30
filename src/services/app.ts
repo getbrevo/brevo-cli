@@ -113,6 +113,36 @@ export function isM2mApp(app: OAuthApp): boolean {
   return Boolean(app.client_id) && !app.ui_app && !app.brevo_function && !app.redirect_uris?.length;
 }
 
+/**
+ * Whether `brevo app secret rotate` may rotate this app's client secret: an M2M app, or a
+ * consent-based OAuth app that is NOT publicly distributed.
+ *
+ * Public OAuth apps are refused because a public app is registered as a PUBLIC OAuth client
+ * (PKCE) and a public client has no secret: brevo-oauth-service assigns one only to a
+ * confidential client, and its rotate route answers "cannot rotate secret for public
+ * client". There is nothing to rotate. (An earlier version of this comment said their
+ * secret was "in use by every account that installed it" — plausible, and wrong.)
+ *
+ * UI and function apps are refused because this command does not support them, not for want
+ * of a secret: a private iframe UI app's signing client has a real one that the platform
+ * will rotate.
+ *
+ * `distribution_type` is optional on the wire and private is the create-time default, so an
+ * ABSENT value is read as private — the test is `!== 'public'`, never `=== 'private'`, or a
+ * server build that omits the field would refuse every app it returns.
+ *
+ * Kept separate from {@link isM2mApp}, which still gates the genuinely M2M-only surfaces
+ * (`app token`, `app scopes update`).
+ */
+export function isSecretRotatable(app: OAuthApp): boolean {
+  return (
+    Boolean(app.client_id) &&
+    !app.ui_app &&
+    !app.brevo_function &&
+    (isM2mApp(app) || app.distribution_type !== 'public')
+  );
+}
+
 /** A minted M2M access token (BEX-482), normalized from the wire response. */
 export interface AppToken {
   accessToken: string;
@@ -158,7 +188,7 @@ function normalizeAppToken(raw: RawAppTokenPayload): AppToken | null {
   };
 }
 
-/** The result of rotating an M2M app's client secret (BEX-484), normalized from the wire response. */
+/** The result of rotating an app's client secret (BEX-484), normalized from the wire response. */
 export interface RotatedSecret {
   // Absent when the response omits `client_id`. Deliberately NOT defaulted to the app ID:
   // an app's UUID and its OAuth client_id are different identifiers, and a caller that
@@ -170,19 +200,37 @@ export interface RotatedSecret {
   // working until this instant — absent means a hard swap (the old secret stops working
   // immediately), which is the v1 assumption this command is built against.
   graceUntil?: string;
+  // How many access tokens the server revoked, present only when it reports a count.
+  // `0` is a real answer ("revocation ran, nothing was linked") and must survive
+  // normalization — absent means the server said nothing, and the command then says
+  // nothing either rather than printing a zero it cannot stand behind.
+  revokedActiveTokens?: number;
+}
+
+/** Caller-supplied options for {@link AppService.rotateAppSecret}. */
+export interface RotateSecretOptions {
+  /**
+   * Ask the server to revoke the app's stored tokens as part of the rotation: the records
+   * holding its access and refresh tokens, so nothing can be renewed. Access tokens already
+   * issued stay valid until they expire.
+   */
+  revokeActiveTokens?: boolean;
 }
 
 /**
- * The rotate-secret response exactly as it might come off the wire.
+ * The rotate-secret response exactly as it comes off the wire.
  *
- * ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet built): this
- * is a reasonable guess, not a verified contract — `grace_until` in particular is a guessed
- * field name for the dual-secret grace window the Jira ticket describes as a maybe.
+ * `client_id`, `client_secret` and `revoked_active_tokens` are confirmed against
+ * app-store-bo-be's `cliRotateAppSecretResponse`. `grace_until` is NOT: it is a forward
+ * declaration for a dual-secret grace window that does not exist yet — today's rotate is a
+ * hard swap, so the field never arrives. Every field is optional here, so a server that
+ * sends none of the optional ones still produces a usable rotation.
  */
 interface RawRotateSecretPayload {
   client_id?: unknown;
   client_secret?: unknown;
   grace_until?: unknown;
+  revoked_active_tokens?: unknown;
 }
 
 /**
@@ -200,6 +248,13 @@ function normalizeRotatedSecret(raw: RawRotateSecretPayload): RotatedSecret | nu
     clientSecret: raw.client_secret,
     graceUntil:
       typeof raw.grace_until === 'string' && raw.grace_until ? raw.grace_until : undefined,
+    // Tested for number-ness rather than truthiness: `0` is a meaningful count (the
+    // revocation ran and found nothing linked), and a truthy check would erase it into
+    // "the server said nothing", which prints differently.
+    revokedActiveTokens:
+      typeof raw.revoked_active_tokens === 'number' && Number.isFinite(raw.revoked_active_tokens)
+        ? raw.revoked_active_tokens
+        : undefined,
   };
 }
 
@@ -638,15 +693,24 @@ export function createAppService(client: ApiClient) {
     },
 
     /**
-     * Rotate an M2M app's client secret (BEX-484). ASSUMPTION pending the "brevo app
-     * secret rotate [Backend]" ticket (not yet built at the time this was written): the
-     * endpoint path and response shape are a reasonable guess, not a verified
-     * implementation.
+     * Rotate an app's client secret (BEX-484). The endpoint path, the
+     * `revoke_active_tokens` request key and the response shape are confirmed against
+     * app-store-bo-be's `http_cli_rotate_app_secret.go`; what varies is which build an
+     * environment runs (see the endpoint comment in `lib/constants.ts`).
+     *
+     * `revoke_active_tokens` is sent ONLY when it is true — no body at all otherwise. An
+     * omitted key leaves the server on its own default, which is what "don't revoke" means
+     * here; sending an explicit `false` would instead assert a contract the backend may not
+     * have, on a request that must keep working if the key is unknown to it.
      */
-    async rotateAppSecret(appId: string): Promise<RotatedSecret> {
+    async rotateAppSecret(
+      appId: string,
+      options: RotateSecretOptions = {},
+    ): Promise<RotatedSecret> {
       try {
         const raw = await client.post<RawRotateSecretPayload>(
           ENDPOINTS.APP_STORE_APP_SECRET_ROTATE(appId),
+          options.revokeActiveTokens ? { revoke_active_tokens: true } : undefined,
         );
         const rotated = normalizeRotatedSecret(raw);
         if (!rotated) throw new CliError(messages.APP_SECRET_ROTATE_MALFORMED_RESPONSE);

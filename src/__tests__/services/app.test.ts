@@ -1,5 +1,5 @@
 import { ApiClient } from '../../api/client';
-import { createAppService, isM2mApp } from '../../services/app';
+import { createAppService, isM2mApp, isSecretRotatable } from '../../services/app';
 import { ApiError } from '../../lib/errors';
 import { getAppCredentials, getOrganizationId, saveAppCredentials } from '../../lib/config';
 
@@ -876,12 +876,52 @@ describe('services/app', () => {
 
       const result = await service.rotateAppSecret('42');
 
-      expect(mockClient.post).toHaveBeenCalledWith('/v3/app-store/apps/42/secret/rotate');
+      // No body when revocation wasn't asked for: an omitted key leaves the server on its
+      // own default, where an explicit `false` would assert a contract it may not have.
+      expect(mockClient.post).toHaveBeenCalledWith(
+        '/v3/app-store/apps/42/secret/rotate',
+        undefined,
+      );
       expect(result).toEqual({
         clientId: 'client-42',
         clientSecret: 'new-secret',
         graceUntil: undefined,
+        revokedActiveTokens: undefined,
       });
+    });
+
+    it('sends revoke_active_tokens only when revocation was requested', async () => {
+      (mockClient.post as jest.Mock).mockResolvedValue({ client_secret: 'new-secret' });
+
+      await service.rotateAppSecret('42', { revokeActiveTokens: true });
+      expect(mockClient.post).toHaveBeenCalledWith('/v3/app-store/apps/42/secret/rotate', {
+        revoke_active_tokens: true,
+      });
+
+      (mockClient.post as jest.Mock).mockClear();
+      await service.rotateAppSecret('42', { revokeActiveTokens: false });
+      expect(mockClient.post).toHaveBeenCalledWith(
+        '/v3/app-store/apps/42/secret/rotate',
+        undefined,
+      );
+    });
+
+    // `0` is a meaningful count (revocation ran, nothing was linked) and must survive the
+    // normalizer — a truthiness check would erase it into "the server said nothing".
+    it.each([
+      [5, 5],
+      [0, 0],
+      ['3', undefined],
+      [undefined, undefined],
+    ])('normalizes revoked_active_tokens %p to %p', async (raw, expected) => {
+      (mockClient.post as jest.Mock).mockResolvedValue({
+        client_secret: 'new-secret',
+        revoked_active_tokens: raw,
+      });
+
+      const result = await service.rotateAppSecret('42', { revokeActiveTokens: true });
+
+      expect(result.revokedActiveTokens).toBe(expected);
     });
 
     it('leaves clientId absent when client_id is omitted — never the app UUID', async () => {
@@ -1093,6 +1133,50 @@ describe('services/app', () => {
 
 // HEURISTIC pending BEX-481 — no server-sent discriminator distinguishes an M2M app from
 // a consent-based one yet; see the doc comment on `isM2mApp` itself.
+describe('isSecretRotatable', () => {
+  const base = { app_id: '1', name: 'app', client_id: 'client-1' };
+
+  it.each([
+    ['is true for an M2M app', { ...base, redirect_uris: null }, true],
+    [
+      'is true for a private consent-based OAuth app',
+      { ...base, redirect_uris: ['https://example.com/cb'], distribution_type: 'private' as const },
+      true,
+    ],
+    // Absent reads as private: private is the create-time default, and a server build that
+    // omits the field must not make every app it returns unrotatable.
+    [
+      'is true for a consent-based OAuth app with no distribution_type (absent reads as private)',
+      { ...base, redirect_uris: ['https://example.com/cb'] },
+      true,
+    ],
+    // An M2M app is rotatable whatever its distribution — the public refusal is about a
+    // secret shared with installing accounts, which an M2M app's is not.
+    [
+      'is true for a public M2M app',
+      { ...base, redirect_uris: null, distribution_type: 'public' as const },
+      true,
+    ],
+    [
+      'is false for a public consent-based OAuth app',
+      { ...base, redirect_uris: ['https://example.com/cb'], distribution_type: 'public' as const },
+      false,
+    ],
+    [
+      'is false for a UI app',
+      { ...base, client_id: '', redirect_uris: null, ui_app: {} as never },
+      false,
+    ],
+    [
+      'is false for a Function app',
+      { ...base, client_id: '', redirect_uris: null, brevo_function: {} },
+      false,
+    ],
+  ])('%s', (_label, app, expected) => {
+    expect(isSecretRotatable(app)).toBe(expected);
+  });
+});
+
 describe('isM2mApp', () => {
   it('is true for an OAuth app with a client_id, no redirect_uris, no ui_app/brevo_function', () => {
     expect(

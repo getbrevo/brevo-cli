@@ -524,12 +524,25 @@ const coreMessages = {
     'The server returned a token response the CLI does not recognize. Try again, or check for a CLI update.',
   APP_TOKEN_SUCCESS: (expiresIn: number) => `Minted an access token, valid for ${expiresIn}s.`,
 
-  // App secret rotate (BEX-484) — rotate an M2M app's client secret.
+  // App secret rotate (BEX-484) — rotate an app's client secret.
   //
-  // ASSUMPTION pending the "brevo app secret rotate [Backend]" ticket (not yet built at
-  // the time this command was written): the endpoint contract this command sends is a
-  // reasonable guess, not a verified implementation — see the plan doc for BEX-484. A
-  // server error shape this command doesn't recognize is not swallowed: `mapRotateError`
+  // Eligibility is `isSecretRotatable` in `services/app.ts`: an M2M app, or a consent-based
+  // OAuth app that is not publicly distributed. The copy below therefore names "M2M or
+  // private OAuth" rather than M2M alone — it was M2M-only when first written.
+  //
+  // Why a public app is refused: it is registered as a PUBLIC OAuth client (PKCE), and a
+  // public client has no secret at all — brevo-oauth-service only assigns one when the
+  // client is confidential, and its rotate route answers "cannot rotate secret for public
+  // client". So there is nothing to rotate, which is a different statement from the one
+  // this copy used to make ("its secret is in use by every account that installed it").
+  // That reason was wrong, and wrong in a way that would send a partner looking for a
+  // secret they never had.
+  //
+  // UI and function apps are refused because this command does not support them — NOT for
+  // want of a secret. A private iframe UI app has a signing client with a real secret, and
+  // the platform will rotate it; the CLI simply does not expose that here.
+  //
+  // A server error shape this command doesn't recognize is not swallowed: `mapRotateError`
   // in `commands/app/secret-rotate.ts` only remaps the codes it knows and rethrows
   // anything else unchanged, so the server's own message still reaches the partner.
   //
@@ -539,12 +552,12 @@ const coreMessages = {
   // reveal-gate's TTY requirement would make the command unable to ever return the value
   // it exists to produce. The confirmation prompt below still gates the destructive
   // ACTION (the old secret stops working immediately); it is not a reveal-gate.
-  APP_SECRET_ROTATE_SELECT: 'Select an M2M app to rotate the secret for:',
+  APP_SECRET_ROTATE_SELECT: 'Select an app to rotate the secret for:',
   APP_SECRET_ROTATE_SPINNER: 'Rotating secret...',
-  APP_SECRET_ROTATE_NO_M2M_APPS:
-    'No M2M apps found in this account. A secret can only be rotated on an app created with `--m2m`.',
-  APP_SECRET_ROTATE_NOT_M2M: (appId: string) =>
-    `App ${appId} is not an M2M app — only an M2M app's secret can be rotated with this command.`,
+  APP_SECRET_ROTATE_NO_ELIGIBLE_APPS:
+    'No app in this account can have its secret rotated. This works on M2M apps and private OAuth apps.',
+  APP_SECRET_ROTATE_NOT_ELIGIBLE: (appId: string) =>
+    `App ${appId} cannot have its secret rotated with this command. It works on M2M apps and private OAuth apps. Public OAuth apps use PKCE and have no client secret to rotate, and UI and function apps aren't supported by this command.`,
   APP_SECRET_ROTATE_UNAUTHORIZED: (appId: string) =>
     `Not authorized to rotate the secret for app ${appId}. Run \`${CLI.LOGIN}\` again, or confirm this account can manage that app.`,
   APP_SECRET_ROTATE_MALFORMED_RESPONSE:
@@ -552,11 +565,37 @@ const coreMessages = {
   APP_SECRET_ROTATE_CONFIRM: (appLabel: string, appId: string) =>
     `This immediately invalidates the current secret for "${appLabel}" (${appId}) — any caller still using it will start failing. Continue?`,
   APP_SECRET_ROTATE_CANCELLED: 'Cancelled — the secret was not rotated.',
+  // Asked AFTER the rotate confirmation above, so declining the rotation never reaches it.
+  // `--revoke-active-tokens` answers it ahead of time; a `--yes` run never asks and never
+  // revokes unless that flag is present.
+  //
+  // The copy deliberately does NOT say "revoke all access tokens". The platform deletes the
+  // app's stored token records — each holding an access and a refresh token — which stops
+  // renewal and forces every integration to re-authorize. Access tokens already issued are
+  // stateless and keep working until they expire. Someone rotating after a leak would read
+  // the shorter wording as an immediate cut-off and stop looking for the real containment
+  // step, so every string on this path says what actually happens.
+  APP_SECRET_ROTATE_REVOKE_CONFIRM:
+    "Also revoke this app's stored tokens? Every integration will have to re-authorize, but access tokens already issued keep working until they expire.",
   APP_SECRET_ROTATE_SUCCESS: (appId: string) => `Rotated the client secret for app ${appId}.`,
   // The two value lines under the success message. Indentation stays at the call site
   // (same pattern as APP_SECRET_ROTATE_STORE_HINT below).
   APP_SECRET_ROTATE_SECRET_LINE: (secret: string) => `Client secret: ${secret}`,
   APP_SECRET_ROTATE_GRACE_LINE: (until: string) => `Old secret valid until: ${until}`,
+  // Printed only when revocation was asked for AND the server reported a count; `0` is a
+  // real answer and prints. The count is of stored token RECORDS, not of access tokens
+  // stopped — hence the note line, which always accompanies it.
+  APP_SECRET_ROTATE_REVOKED_LINE: (count: number) =>
+    `Revoked ${count} stored token ${count === 1 ? 'record' : 'records'}.`,
+  APP_SECRET_ROTATE_REVOKED_NOTE:
+    'Integrations must re-authorize; access tokens already issued remain valid until they expire.',
+  // Printed when revocation was requested but the server reported no count at all. The
+  // likeliest cause is a Brevo environment whose backend predates the flag and ignores it:
+  // it rotates, answers 200, and revokes nothing. Silence there would read as success, which
+  // is the worst possible outcome for someone rotating after a leak — so say it plainly
+  // rather than let an un-revoked app look contained.
+  APP_SECRET_ROTATE_REVOKE_UNCONFIRMED:
+    'The secret was rotated, but this Brevo environment reported no token revocation — it may not support revoking tokens yet. Treat the existing tokens as still valid and verify before relying on them being gone.',
   APP_SECRET_ROTATE_STORE_HINT:
     'Store this secret in a secret manager now — it will not be shown again by this command.',
 
